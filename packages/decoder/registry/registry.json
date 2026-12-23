@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "assets": [
+    { "code": "USDC", "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", "label": "USDC", "kind": "stablecoin" },
+    { "code": "EURC", "issuer": "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2", "label": "EURC", "kind": "stablecoin" },
+    { "code": "USDT0", "issuer": "GATISXX6BZ6NC7IKQBY37CJD4SOZL3CYZJWXEDG6JVIY4WBS6KXJHN6Q", "label": "USDT0", "kind": "stablecoin" },
+    { "code": "MGUSD", "issuer": "GAIUGZZZSL47BKH27SUDZESZELFJDPE2UM52RACOSFJ7BIVBGKUEJSUZ", "label": "MGUSD", "kind": "stablecoin" },
+    { "code": "USDGLO", "issuer": "GBBS25EGYQPGEZCGCFBKG4OAGFXU6DSOQBGTHELLJT3HZXZJ34HWS6XV", "label": "USDGLO", "kind": "stablecoin" }
+  ],
+  "facilitators": [],
+  "anchors": []
+}

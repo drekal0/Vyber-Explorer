@@ -1,0 +1,16 @@
+{
+  "name": "agentpay-explorer",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Open-source explorer for x402 and MPP agent payments on Stellar",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22.13.0" },
+  "workspaces": ["packages/decoder", "apps/server"],
+  "scripts": {
+    "build": "npm run build -w stellar-agentpay-decoder",
+    "test": "npm run build && npm test -w stellar-agentpay-decoder && npm test -w agentpay-server",
+    "demo": "npm run build --silent && node --disable-warning=ExperimentalWarning apps/server/src/demo.js",
+    "start": "npm run build --silent && node --disable-warning=ExperimentalWarning apps/server/src/main.js"
+  }
+}

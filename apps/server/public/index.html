@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentPay Explorer · Stellar agent payments and African corridors</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="viz-root">
+<header class="top">
+  <div class="brand">
+    <h1>AgentPay Explorer</h1>
+    <p class="sub">Open data on x402 and MPP agent payments and African anchor corridors on Stellar</p>
+  </div>
+  <div class="status" id="status" aria-live="polite"></div>
+</header>
+
+<div id="demo-banner" class="banner" hidden>
+  <strong>Demo data.</strong> Everything below was generated locally through the real decoder to show how the explorer works.
+  It is not real network activity. Run <code>npm start</code> to index Stellar mainnet.
+</div>
+
+<nav class="controls" aria-label="View controls">
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="agents">Agent payments</button>
+    <button role="tab" aria-selected="false" data-tab="corridors">African corridors</button>
+    <button role="tab" aria-selected="false" data-tab="data">Data and API</button>
+  </div>
+  <div class="range" role="group" aria-label="Time range">
+    <button data-days="7">7 days</button>
+    <button data-days="30" aria-pressed="true">30 days</button>
+    <button data-days="0">All</button>
+  </div>
+</nav>
+
+<main>
+  <section id="tab-agents" class="tab">
+    <div class="tiles" id="agent-tiles"></div>
+    <div class="card wide">
+      <div class="card-head">
+        <h2>Agent payments per day</h2>
+        <button class="linkish" data-table-toggle="chart-agents-daily">Show table</button>
+      </div>
+      <div id="chart-agents-daily" class="chart"></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>By settlement protocol</h2>
+        <div id="by-protocol"></div>
+        <p class="note">Unattributed: sponsored transfers whose submitter is not in the registry yet. <a href="#" data-goto="data">How this works</a></p>
+      </div>
+      <div class="card">
+        <h2>Facilitators</h2>
+        <div id="by-facilitator"></div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Most-paid APIs</h2>
+        <div id="top-payees"></div>
+      </div>
+      <div class="card">
+        <h2>Most active agents</h2>
+        <div id="top-payers"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>MPP payment channels</h2>
+      <div class="tiles small" id="channel-tiles"></div>
+      <div id="recent-channels"></div>
+    </div>
+    <div class="card">
+      <h2>Latest agent payments</h2>
+      <div id="recent-payments"></div>
+    </div>
+  </section>
+
+  <section id="tab-corridors" class="tab" hidden>
+    <div class="tiles" id="corridor-tiles"></div>
+    <div class="card wide">
+      <div class="card-head">
+        <h2>Stablecoin volume through anchors, per day</h2>
+        <button class="linkish" data-table-toggle="chart-corridors-daily">Show table</button>
+      </div>
+      <div id="chart-corridors-daily" class="chart"></div>
+      <p class="note">Off-ramp and on-ramp combined. Off-ramp: stablecoin sent to an anchor to cash out locally. On-ramp: stablecoin sent from an anchor after a local deposit.</p>
+    </div>
+    <div class="card">
+      <h2>Corridors</h2>
+      <div id="corridor-table"></div>
+      <p class="note">Local-currency rows are in that currency's own units and are never added to stablecoin totals.</p>
+    </div>
+    <div class="card">
+      <h2>Latest corridor flows</h2>
+      <div id="recent-flows"></div>
+    </div>
+  </section>
+
+  <section id="tab-data" class="tab" hidden>
+    <div class="card prose">
+      <h2>Free API and open datasets</h2>
+      <p>Every endpoint is free, needs no key and allows cross-origin requests. Add <code>?days=N</code> to summaries to limit the window.</p>
+      <ul class="endpoints" id="endpoints"></ul>
+      <h3>Datasets</h3>
+      <ul class="endpoints">
+        <li><a href="/api/dataset/agent-payments.csv">agent-payments.csv</a> · <a href="/api/dataset/agent-payments.json">json</a></li>
+        <li><a href="/api/dataset/channel-events.csv">channel-events.csv</a> · <a href="/api/dataset/channel-events.json">json</a></li>
+        <li><a href="/api/dataset/corridor-flows.csv">corridor-flows.csv</a> · <a href="/api/dataset/corridor-flows.json">json</a></li>
+      </ul>
+    </div>
+    <div class="card prose">
+      <h2>Methodology</h2>
+      <h3>Agent payments</h3>
+      <p>x402 and MPP one-time charges settle the same way on Stellar: the paying agent signs only a Soroban authorization for
+        <code>token.transfer(payer, payee, amount)</code>, and a facilitator or fee payer submits the transaction from its own account.
+        The explorer counts a transfer as an agent payment when the transaction has exactly one operation calling <code>transfer</code>
+        on that token, the payer signed an auth entry for it, and the transaction source is not the payer.</p>
+      <p>The protocol label comes from the registry of known facilitator accounts. Sponsored transfers from accounts that are not in the
+        registry are shown as <em>unattributed</em> rather than guessed. Other gasless apps use the same pattern, so unattributed numbers
+        are an upper bound for agent traffic.</p>
+      <h3>MPP channels</h3>
+      <p>Channel <code>open</code>, <code>withdraw</code>, <code>refund</code> and <code>close</code> events from the one-way payment-channel
+        contract. Payments inside a channel are off-chain, so only deposits and settlements are visible.</p>
+      <h3>African corridors</h3>
+      <p>Anchors are listed in the registry with their country and home domain. Their deposit and withdrawal accounts and local-currency
+        assets are read from each anchor's own <code>stellar.toml</code>. Stablecoin sent to an anchor counts as an off-ramp, stablecoin
+        sent from an anchor as an on-ramp, and local-currency mints and burns as local deposits and withdrawals.</p>
+      <h3>Registry</h3>
+      <div id="registry"></div>
+      <p>Know a facilitator or anchor account that is missing? Add it to <code>packages/decoder/registry/registry.json</code> with a public source and open a pull request.</p>
+    </div>
+  </section>
+</main>
+
+<div id="tooltip" class="tooltip" role="status" hidden></div>
+<footer>Open source under the MIT license · Built for Stellar Hacks: Full Orbit</footer>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

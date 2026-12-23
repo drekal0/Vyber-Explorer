@@ -1,0 +1,129 @@
+# AgentPay Explorer
+
+Open data on two kinds of Stellar payments that no public tracker covers yet:
+
+1. **Agent payments**: x402 and MPP payments made by AI agents and machines.
+2. **African corridors**: stablecoin flows through anchors into and out of local money in Nigeria, Kenya, Ghana and beyond.
+
+It is a public good: open source (MIT), free to use, no API keys, and built so other projects can depend on its parts.
+
+| Part | What it is | Who uses it |
+|---|---|---|
+| [`stellar-agentpay-decoder`](packages/decoder) | npm package that turns Stellar RPC events and transactions into clean payment records | Facilitators, wallets, dashboards, researchers |
+| Indexer and free API | Polls Stellar RPC, stores results in SQLite, serves JSON endpoints and CSV/JSON datasets | Anyone who wants the numbers |
+| Dashboard | Charts and tables on top of the API | SDF, x402 sellers, anchors, the community |
+
+## Who it is for
+
+- **API sellers and facilitators** who want to see how agent payments on Stellar are growing, who is paying and what APIs charge.
+- **SDF and ecosystem analysts** who need agent-payment and corridor numbers that public trackers do not have.
+- **Anchors and builders in Africa** who want to see corridor volume by country without building their own indexer.
+
+## How to run
+
+Requires **Node.js 22.13 or later** (uses the built-in `node:sqlite`).
+
+```bash
+npm install
+npm run demo
+```
+
+Open http://127.0.0.1:8787. Demo mode generates sample data locally through the real decoder, so it works with no network access. The dashboard shows a "Demo data" banner in this mode.
+
+To index **Stellar mainnet**:
+
+```bash
+npm start
+```
+
+To run the tests:
+
+```bash
+npm test
+```
+
+### Settings
+
+All optional, set as environment variables:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NETWORK` | `pubnet` | `pubnet` or `testnet` |
+| `RPC_URL` | `https://mainnet.sorobanrpc.com` (pubnet), `https://soroban-testnet.stellar.org` (testnet) | Any Stellar RPC. Providers: https://developers.stellar.org/docs/data/apis/rpc/providers |
+| `START_LEDGER` | oldest ledger the RPC keeps | Where to start on the first run |
+| `DB_PATH` | `./data/agentpay-<network>.db` | SQLite file |
+| `PORT` / `HOST` | `8787` / `127.0.0.1` | Where the API and dashboard listen |
+| `POLL_MS` | `6000` | Wait between polls once caught up |
+| `TX_CONCURRENCY` | `8` | Parallel `getTransaction` calls |
+| `CHANNEL_CONTRACTS` | empty (any contract) | Comma-separated MPP channel contract ids to watch |
+| `REGISTRY_PATH` | the decoder's `registry/registry.json` | Your own registry file |
+
+## How it works
+
+### Agent payments
+
+x402 payments and MPP one-time charges settle the same way on Stellar. The paying agent signs only a Soroban authorization for `token.transfer(payer, payee, amount)`. The facilitator (x402) or fee payer (MPP) then builds the transaction with its own account as the source and submits it, sometimes wrapped in a fee bump. This was checked against the source of `@x402/stellar` 2.35.0 and `@stellar/mpp` 0.7.1.
+
+So the explorer counts a token transfer as an agent payment when:
+
+1. the transaction has exactly one operation, an `invokeHostFunction` calling `transfer` on that token contract;
+2. the payer signed a Soroban auth entry for it (all credential kinds, including Protocol 27 delegated auth);
+3. the transaction source is not the payer.
+
+The protocol label comes from the **registry** of known facilitator and fee-payer accounts. Sponsored transfers from accounts not in the registry are shown as **unattributed**, not guessed. Other gasless apps use the same pattern, so the unattributed figure is an upper bound on agent traffic.
+
+**MPP channels**: the indexer also reads `open`, `withdraw`, `refund` and `close` events from the one-way payment-channel contract. Payments inside a channel are off-chain, so only deposits and settlements are visible.
+
+### African corridors
+
+Since Protocol 23 (CAP-67), ordinary Stellar payments emit the same `transfer`, `mint` and `burn` events as Soroban tokens. So one event pipeline covers both modules.
+
+- Stablecoin sent **to** an anchor account: **off-ramp** (cash out to local money).
+- Stablecoin sent **from** an anchor account: **on-ramp** (local deposit into stablecoin).
+- Local-currency token **minted / burned** by an anchor: local deposit / withdrawal, reported in that currency's own units and never added to stablecoin totals.
+
+Anchor accounts and local-currency assets are read from each anchor's own `stellar.toml` (SEP-1) using the `homeDomain` in the registry, so the explorer does not rely on hand-copied addresses.
+
+### Pipeline
+
+```
+Stellar RPC getEvents ──> decodeTokenEvent ──┬─> classifyCorridorFlow ──────────────┐
+  (registry stablecoins,                     └─> getTransaction ─> inspectEnvelope   │
+   local currencies,                               └─> classifyAgentPayment ─────────┤
+   channel events)        decodeChannelEvent ────────────────────────────────────────┤
+                                                                                     v
+                                                         SQLite ─> free JSON API, CSV/JSON datasets ─> dashboard
+```
+
+## The registry
+
+`packages/decoder/registry/registry.json` lists what is tracked:
+
+- **Assets**: USDC, EURC, USDT0, MGUSD and USDGLO, with issuers taken from the [Stellar Ecosystem DB](https://github.com/lumenloop/stellar-ecosystem-db). Contract ids are computed from code and issuer.
+- **Facilitators**: x402 facilitators and MPP fee payers, by account. **Empty at launch**: see below.
+- **Anchors**: name, country, currency and home domain. **Empty at launch**: see below.
+
+The registry only accepts entries with a public source. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## What is finished and what is not
+
+Being upfront, as the hackathon asks:
+
+**Working and tested (26 tests):**
+- The decoder, tested on real signed Stellar transactions built with `@stellar/stellar-sdk` 17.4.0: sponsored transfers, fee bumps, V2 auth, self-paid transfers (correctly ignored), muxed transfer values, channel events, corridor flows, and `stellar.toml` parsing.
+- The live indexer loop, tested end to end against a mock Stellar RPC: start ledger, cursor paging, transaction lookups, classification and storage.
+- The API, datasets and dashboard, tested against demo data.
+
+**Not yet done:**
+- **Not yet run against live mainnet RPC.** The build environment could not reach Stellar RPC hosts. The RPC calls follow the documented `getEvents` and `getTransaction` APIs, but the first live run may need adjustments.
+- **The facilitator and anchor lists are empty.** Real accounts need verifying from public sources before they go in. Until then, live agent payments show as unattributed and corridor charts stay empty.
+- **History is limited** to what the RPC keeps (often about 7 days). Longer history needs a data lake source such as Galexie or a hosted dataset.
+- Demo mode data is generated, not real activity, and is labelled that way everywhere.
+
+## Built with
+
+Stellar RPC, Stellar Asset Contract events (CAP-46-6, CAP-67), Soroban authorization entries (including CAP-71 address-bound and Protocol 27 delegated credentials), SEP-1 `stellar.toml`, SEP-11 asset strings, `@stellar/stellar-sdk` 17.4.0, Node.js `node:sqlite`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,33 @@
+{
+  "name": "stellar-agentpay-decoder",
+  "version": "0.1.0",
+  "description": "Decode x402 and MPP agent payments from Stellar RPC data into clean payment records",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "registry"
+  ],
+  "keywords": [
+    "stellar",
+    "soroban",
+    "x402",
+    "mpp",
+    "agent-payments",
+    "indexer"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test test/*.test.js"
+  },
+  "peerDependencies": {
+    "@stellar/stellar-sdk": ">=17.4.0"
+  },
+  "devDependencies": {
+    "@stellar/stellar-sdk": "17.4.0",
+    "@types/node": "^22.20.8",
+    "typescript": "5.9.3"
+  }
+}

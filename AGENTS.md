@@ -1,0 +1,43 @@
+# AGENTS.md
+
+Instructions for AI agents and judges running this project.
+
+## Run the demo (no network needed)
+
+```bash
+npm install
+npm run demo
+```
+
+Then open http://127.0.0.1:8787. The API is at `/api/...` (see the "Data and API" tab).
+
+## Run against Stellar mainnet
+
+```bash
+npm install
+npm start
+```
+
+Optional: `RPC_URL=<your Stellar RPC> npm start`. No secrets or keys are needed.
+
+## Test
+
+```bash
+npm test
+```
+
+Expected: 15 decoder tests and 11 server tests pass.
+
+## Layout
+
+- `packages/decoder/src` is the npm package (TypeScript). `npm run build` compiles it to `dist/`.
+- `packages/decoder/registry/registry.json` is the list of tracked assets, facilitators and anchors.
+- `apps/server/src/main.js` runs the live indexer and API. `demo.js` runs demo mode.
+- `apps/server/public` is the dashboard (plain HTML, CSS and JS, no build step).
+
+## Rules for changes
+
+- Requires Node.js 22.13 or later.
+- Pin `@stellar/stellar-sdk` to 17.4.0. It uses the new XDR API: union values have a `.type` field and named properties, not `.switch()`.
+- Every new classification rule needs a test built from real signed transactions (see `packages/decoder/test/fixtures.js`).
+- Registry entries need a public source in their `source` field.
