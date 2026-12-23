@@ -4,7 +4,7 @@ import {
   decodeChannelEvent,
   decodeTokenEvent,
   inspectEnvelope,
-} from "stellar-agentpay-decoder";
+} from "vyber-decoder";
 
 /** Run fn over items with at most `limit` running at once. */
 async function mapLimit(items, limit, fn) {

@@ -1,5 +1,5 @@
 {
-  "name": "stellar-agentpay-decoder",
+  "name": "vyber-decoder",
   "version": "0.1.0",
   "description": "Decode x402 and MPP agent payments from Stellar RPC data into clean payment records",
   "license": "MIT",

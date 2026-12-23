@@ -7,10 +7,10 @@ import { openDb } from "../src/db.js";
 import { seedDemo } from "../src/demo-data.js";
 import { buildFilters } from "../src/indexer.js";
 import { processEvents } from "../src/pipeline.js";
-import { indexRegistry, PASSPHRASES } from "stellar-agentpay-decoder";
+import { indexRegistry, PASSPHRASES } from "vyber-decoder";
 
 const require = createRequire(import.meta.url);
-const registry = JSON.parse(readFileSync(require.resolve("stellar-agentpay-decoder/registry/registry.json"), "utf8"));
+const registry = JSON.parse(readFileSync(require.resolve("vyber-decoder/registry/registry.json"), "utf8"));
 
 let server, base, store, counts;
 
@@ -94,7 +94,7 @@ test("unknown API paths return 404 and writes are refused", async () => {
 
 test("the dashboard is served", async () => {
   const html = await get("/");
-  assert.match(html, /AgentPay Explorer/);
+  assert.match(html, /Vyber Explorer/);
 });
 
 test("getEvents filters stay within RPC limits", () => {

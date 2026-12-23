@@ -10,6 +10,6 @@ const store = openDb(":memory:");
 const { resolved } = await seedDemo(store, config.registry);
 const server = createApiServer(store, { mode: "demo", network: "pubnet", registry: resolved });
 server.listen(config.port, config.host, () => {
-  console.info(`[agentpay] DEMO data (generated locally, not real activity)`);
-  console.info(`[agentpay] dashboard and API on http://${config.host}:${config.port}`);
+  console.info(`[vyber] DEMO data (generated locally, not real activity)`);
+  console.info(`[vyber] dashboard and API on http://${config.host}:${config.port}`);
 });

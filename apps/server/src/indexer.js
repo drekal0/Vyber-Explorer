@@ -1,5 +1,5 @@
 import { nativeToScVal } from "@stellar/stellar-sdk";
-import { PASSPHRASES, expandAnchorsFromToml, indexRegistry, resolveRegistry } from "stellar-agentpay-decoder";
+import { PASSPHRASES, expandAnchorsFromToml, indexRegistry, resolveRegistry } from "vyber-decoder";
 import { processEvents } from "./pipeline.js";
 
 const CHANNEL_TOPICS = ["open", "close", "withdraw", "refund"];

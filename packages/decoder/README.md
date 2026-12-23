@@ -1,17 +1,17 @@
-# stellar-agentpay-decoder
+# vyber-decoder
 
 Decode x402 and MPP agent payments, MPP payment-channel events and African anchor corridor flows from Stellar RPC data.
 
 ```bash
-npm install stellar-agentpay-decoder @stellar/stellar-sdk
+npm install vyber-decoder @stellar/stellar-sdk
 ```
 
 ```js
 import {
   decodeTokenEvent, decodeChannelEvent, inspectEnvelope,
   classifyAgentPayment, classifyCorridorFlow, indexRegistry, PASSPHRASES,
-} from "stellar-agentpay-decoder";
-import registry from "stellar-agentpay-decoder/registry/registry.json" with { type: "json" };
+} from "vyber-decoder";
+import registry from "vyber-decoder/registry/registry.json" with { type: "json" };
 
 const index = indexRegistry(registry, "pubnet");
 

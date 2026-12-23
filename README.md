@@ -1,4 +1,4 @@
-# AgentPay Explorer
+# Vyber Explorer
 
 Open data on two kinds of Stellar payments that no public tracker covers yet:
 
@@ -9,7 +9,7 @@ It is a public good: open source (MIT), free to use, no API keys, and built so o
 
 | Part | What it is | Who uses it |
 |---|---|---|
-| [`stellar-agentpay-decoder`](packages/decoder) | npm package that turns Stellar RPC events and transactions into clean payment records | Facilitators, wallets, dashboards, researchers |
+| [`vyber-decoder`](packages/decoder) | npm package that turns Stellar RPC events and transactions into clean payment records | Facilitators, wallets, dashboards, researchers |
 | Indexer and free API | Polls Stellar RPC, stores results in SQLite, serves JSON endpoints and CSV/JSON datasets | Anyone who wants the numbers |
 | Dashboard | Charts and tables on top of the API | SDF, x402 sellers, anchors, the community |
 
@@ -51,7 +51,7 @@ All optional, set as environment variables:
 | `NETWORK` | `pubnet` | `pubnet` or `testnet` |
 | `RPC_URL` | `https://mainnet.sorobanrpc.com` (pubnet), `https://soroban-testnet.stellar.org` (testnet) | Any Stellar RPC. Providers: https://developers.stellar.org/docs/data/apis/rpc/providers |
 | `START_LEDGER` | oldest ledger the RPC keeps | Where to start on the first run |
-| `DB_PATH` | `./data/agentpay-<network>.db` | SQLite file |
+| `DB_PATH` | `./data/vyber-<network>.db` | SQLite file |
 | `PORT` / `HOST` | `8787` / `127.0.0.1` | Where the API and dashboard listen |
 | `POLL_MS` | `6000` | Wait between polls once caught up |
 | `TX_CONCURRENCY` | `8` | Parallel `getTransaction` calls |

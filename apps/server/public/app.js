@@ -1,4 +1,4 @@
-// AgentPay Explorer dashboard. Plain JS, no build step, no external scripts.
+// Vyber Explorer dashboard. Plain JS, no build step, no external scripts.
 const $ = (s, el = document) => el.querySelector(s);
 const state = { days: 30, tab: "agents", health: null };
 

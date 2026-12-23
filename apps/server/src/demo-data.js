@@ -2,7 +2,7 @@
 // then feeding them through the same pipeline the live indexer uses.
 // Nothing here touches the network and none of it is real activity.
 import { Asset, Keypair } from "@stellar/stellar-sdk";
-import { PASSPHRASES, indexRegistry, resolveRegistry } from "stellar-agentpay-decoder";
+import { PASSPHRASES, indexRegistry, resolveRegistry } from "vyber-decoder";
 import {
   channelEvent,
   mintBurnEvent,

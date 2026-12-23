@@ -1,5 +1,5 @@
 {
-  "name": "agentpay-explorer",
+  "name": "vyber-explorer",
   "private": true,
   "version": "0.1.0",
   "description": "Open-source explorer for x402 and MPP agent payments on Stellar",
@@ -8,8 +8,8 @@
   "engines": { "node": ">=22.13.0" },
   "workspaces": ["packages/decoder", "apps/server"],
   "scripts": {
-    "build": "npm run build -w stellar-agentpay-decoder",
-    "test": "npm run build && npm test -w stellar-agentpay-decoder && npm test -w agentpay-server",
+    "build": "npm run build -w vyber-decoder",
+    "test": "npm run build && npm test -w vyber-decoder && npm test -w vyber-server",
     "demo": "npm run build --silent && node --disable-warning=ExperimentalWarning apps/server/src/demo.js",
     "start": "npm run build --silent && node --disable-warning=ExperimentalWarning apps/server/src/main.js"
   }

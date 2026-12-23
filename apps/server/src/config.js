@@ -11,11 +11,11 @@ const DEFAULT_RPC = {
 /** Read configuration from environment variables. Every value has a safe default. */
 export function loadConfig(env = process.env) {
   const network = env.NETWORK === "testnet" ? "testnet" : "pubnet";
-  const registryPath = env.REGISTRY_PATH ?? require.resolve("stellar-agentpay-decoder/registry/registry.json");
+  const registryPath = env.REGISTRY_PATH ?? require.resolve("vyber-decoder/registry/registry.json");
   return {
     network,
     rpcUrl: env.RPC_URL ?? DEFAULT_RPC[network],
-    dbPath: env.DB_PATH ?? `./data/agentpay-${network}.db`,
+    dbPath: env.DB_PATH ?? `./data/vyber-${network}.db`,
     port: Number(env.PORT ?? 8787),
     host: env.HOST ?? "127.0.0.1",
     pollMs: Number(env.POLL_MS ?? 6000),
