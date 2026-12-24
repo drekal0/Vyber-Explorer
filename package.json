@@ -16,6 +16,7 @@
     "build": "npm run build -w vyber-decoder",
     "test": "node scripts/check-node.js && npm run build && npm test -w vyber-decoder && npm test -w vyber-server",
     "demo": "node scripts/check-node.js && npm run build --silent && node --disable-warning=ExperimentalWarning apps/server/src/demo.js",
+    "check-anchors": "node scripts/check-anchors.js",
     "start": "node scripts/check-node.js && npm run build --silent && node --disable-warning=ExperimentalWarning apps/server/src/main.js"
   },
   "overrides": {

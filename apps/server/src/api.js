@@ -2,6 +2,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cursorLedger } from "./indexer.js";
 
 const PUBLIC_DIR = fileURLToPath(new URL("../public/", import.meta.url));
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml" };
@@ -47,6 +48,7 @@ export function routes(store, meta) {
       mode: meta.mode,
       network: meta.network,
       latestLedger: Number(store.getState("latestLedger") ?? 0) || null,
+      eventsLedger: store.getState("eventsCursor") ? cursorLedger(store.getState("eventsCursor")) : null,
       updatedAt: store.getState("updatedAt") ?? null,
     }),
 
