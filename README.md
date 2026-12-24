@@ -37,7 +37,10 @@ Attendees need Rust, the [Stellar CLI](https://developers.stellar.org/docs/tools
 ### Status of Vyber Live
 
 - **Tested:** 8 automated tests built on real signed transactions, including the join flow, access control, late joiners and recovery after a failure. The starter contract's own Rust test passes.
-- **Not done yet:** a full run on live testnet, and use in a real class.
+- **On testnet (Dec 24, 2026):** the starter contract was built and deployed with Stellar CLI 30.1.0, then called, by following the attendee steps.
+  - Contract: `CDC65B67YNZNPZPEVAEBNUVMJN6FOZIGSOYO2ZA46GXF2EF55RP2DVYI`
+  - [Upload](https://stellar.expert/explorer/testnet/tx/af61ba6a2f16ce0f96d42079ee26be1dd2134963af6910ca3cec82998af370b2), [deploy](https://stellar.expert/explorer/testnet/tx/817d087080b9ad0f94d4927582bc3c8d2d1675aabd5e1a6033c57789e49ebfe4) and [`increment`](https://stellar.expert/explorer/testnet/tx/56447b5a28a598c70d49add2d64e06d858683881d87a5fbf4ae95d71dc99269e) transactions
+- **Not done yet:** confirming the live board against those transactions, and use in a real class.
 - **Limits:** up to 300 people per workshop. Calls that only read a contract send no transaction, so they cannot count as progress. An attendee's address is not proven to be theirs, so do not use the report as a certificate.
 
 ---
