@@ -4,7 +4,7 @@
 <section id="signup" hidden><h1 class="title"></h1>
 <details class="setup"><summary>First time? Install the tools</summary>
 <p>On Mac, Linux or WSL, run these, then open a new terminal:</p>
-<div class="cmd"><code>curl https://sh.rustup.rs -sSf | sh</code></div><div class="cmd"><code>rustup target add wasm32v1-none</code></div><div class="cmd"><code>curl -fsSL https://github.com/stellar/stellar-cli/raw/main/install.sh | sh</code></div>
+<div class="cmd"><code>curl https://sh.rustup.rs -sSf | sh</code></div><div class="cmd"><code>. "$HOME/.cargo/env"</code></div><div class="cmd"><code>rustup target add wasm32v1-none</code></div><div class="cmd"><code>curl -fsSL https://github.com/stellar/stellar-cli/raw/main/install.sh | sh</code></div>
 <p>On Ubuntu or WSL you also need a C build tool:</p><div class="cmd"><code>sudo apt update &amp;&amp; sudo apt install -y build-essential</code></div>
 <p>Check that it worked. This should print a version number:</p><div class="cmd"><code>stellar --version</code></div></details>
 <p>Create a testnet account in your terminal, then show its address:</p>
