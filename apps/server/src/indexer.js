@@ -110,7 +110,7 @@ export async function runTxLoop({ config, rpc, store, index, log, signal }) {
     startLedger = s.start;
     log.info(`[agents] first run: scanning transactions from ledger ${startLedger} (latest ${s.latest}, ${s.latest - startLedger} ledgers to catch up)`);
   }
-  let totals = { scanned: 0, transferCalls: 0, payments: 0 };
+  let totals = { scanned: 0, transferCalls: 0, payments: 0, unattributed: 0 };
   let lastLog = Date.now();
 
   while (!signal?.aborted) {
@@ -127,10 +127,10 @@ export async function runTxLoop({ config, rpc, store, index, log, signal }) {
       if (page.latestLedger) store.setState("latestLedger", page.latestLedger);
       store.setState("updatedAt", new Date().toISOString());
       for (const k of Object.keys(totals)) totals[k] += c[k];
-      if (Date.now() - lastLog > 30000 || c.payments) {
+      if (Date.now() - lastLog > 30000 || c.payments || c.unattributed) {
         const behind = page.latestLedger && lastLedger ? `, ${page.latestLedger - lastLedger} ledgers behind` : "";
-        log.info(`[agents] ledger ${lastLedger ?? "?"}${behind}: ${totals.scanned} txs scanned, ${totals.transferCalls} token transfer calls, ${totals.payments} agent payments`);
-        totals = { scanned: 0, transferCalls: 0, payments: 0 };
+        log.info(`[agents] ledger ${lastLedger ?? "?"}${behind}: ${totals.scanned} txs scanned, ${totals.transferCalls} token transfer calls, ${totals.payments} agent payments, ${totals.unattributed} unattributed sponsored transfers`);
+        totals = { scanned: 0, transferCalls: 0, payments: 0, unattributed: 0 };
         lastLog = Date.now();
       }
       if (txs.length < 200) await sleep(config.pollMs, signal);

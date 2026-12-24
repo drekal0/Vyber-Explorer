@@ -71,7 +71,7 @@ So the explorer counts a token transfer as an agent payment when:
 2. the payer signed a Soroban auth entry for it (all credential kinds, including Protocol 27 delegated auth);
 3. the transaction source is not the payer.
 
-The protocol label comes from the **registry** of known facilitator and fee-payer accounts. Sponsored transfers from accounts not in the registry are shown as **unattributed**, not guessed. Other gasless apps use the same pattern, so the unattributed figure is an upper bound on agent traffic.
+The protocol label comes from the **registry** of known facilitator and fee-payer accounts. Sponsored transfers from accounts not in the registry are listed separately as **unattributed** and are never counted as agent payments. Other gasless apps settle the same way: the first ones found on mainnet were $100 to $130 USDC transfers from a single account, which does not look like API traffic.
 
 **MPP channels**: the indexer also reads `open`, `withdraw`, `refund` and `close` events from the one-way payment-channel contract. Payments inside a channel are off-chain, so only deposits and settlements are visible.
 
@@ -118,7 +118,7 @@ The registry only accepts entries with a public source. See [CONTRIBUTING.md](CO
 
 Being upfront, as the hackathon asks:
 
-**Working and tested (31 tests):**
+**Working and tested (32 tests):**
 - The decoder, tested on real signed Stellar transactions built with `@stellar/stellar-sdk` 17.4.0: sponsored transfers, fee bumps, V2 auth, self-paid transfers (correctly ignored), muxed transfer values, channel events, corridor flows, and `stellar.toml` parsing.
 - Both live indexer loops, tested end to end against a mock Stellar RPC: start ledgers, cursor paging, retrying a failed page instead of skipping it, classification and storage.
 - The rate-limited RPC client: 429 retries with `Retry-After`, no retries on JSON-RPC errors, and the calls-per-second limit.
@@ -126,7 +126,7 @@ Being upfront, as the hackathon asks:
 
 **Not yet done:**
 - **Only partly run against live mainnet.** A first live run on Dec 24 confirmed the RPC connection and `getEvents` paging. It also showed that per-transaction lookups were too heavy for the public RPC (HTTP 429), which led to the `getTransactions` design above. The new agent scan has since run on mainnet without rate-limit errors and found its first sponsored transfer. The corridor and channel loop has not completed a live run yet.
-- **The facilitator and anchor lists are empty.** Real accounts need verifying from public sources before they go in. Until then, live agent payments show as unattributed and corridor charts stay empty.
+- **The facilitator and anchor lists are empty.** Real accounts need verifying from public sources before they go in. Until then, the live agent-payment count stays at zero, matching transfers appear only in the unattributed table, and corridor charts stay empty.
 - **History is limited.** Corridors and channels go back as far as the RPC keeps events (often about 7 days). The agent scan reads every transaction, so it starts one hour back by default; set `AGENT_BACKFILL_LEDGERS` higher on a dedicated RPC. Longer history needs a data lake source such as Galexie.
 - Demo mode data is generated, not real activity, and is labelled that way everywhere.
 

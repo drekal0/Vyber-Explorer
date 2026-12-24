@@ -19,7 +19,7 @@ export function toIso(createdAt) {
  * No extra RPC calls: everything comes from each transaction's envelope.
  */
 export function processTransactions(transactions, { store, index, passphrase }) {
-  const counts = { scanned: 0, transferCalls: 0, payments: 0, parseErrors: 0 };
+  const counts = { scanned: 0, transferCalls: 0, payments: 0, unattributed: 0, parseErrors: 0 };
   const payments = [];
   for (const t of transactions) {
     counts.scanned++;
@@ -40,7 +40,8 @@ export function processTransactions(transactions, { store, index, passphrase }) 
   store.tx(() => {
     for (const p of payments) store.addPayment(p);
   });
-  counts.payments = payments.length;
+  counts.unattributed = payments.filter((p) => p.protocol === "sponsored-unattributed").length;
+  counts.payments = payments.length - counts.unattributed;
   return counts;
 }
 

@@ -158,7 +158,7 @@ export async function seedDemo(store, baseRegistry, { days = 21, log = console }
   txs.sort((a, b) => a.ledger - b.ledger);
   const ev = processEvents(events, { store, index });
   const tx = processTransactions(txs, { store, index, passphrase: PASSPHRASE });
-  const counts = { events: events.length + txs.length, payments: tx.payments, channels: ev.channels, flows: ev.flows };
+  const counts = { events: events.length + txs.length, payments: tx.payments, unattributed: tx.unattributed, channels: ev.channels, flows: ev.flows };
   store.setState("latestLedger", ledger);
   store.setState("updatedAt", new Date().toISOString());
   log.info(`[demo] generated ${counts.events} events -> ${counts.payments} agent payments, ${counts.channels} channel events, ${counts.flows} corridor flows`);

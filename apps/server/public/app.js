@@ -187,14 +187,14 @@ const tiles = (el, items) => {
 
 // ---------- views ----------
 async function renderAgents() {
-  const [summary, daily, payees, payers, recent, channels] = await Promise.all([
+  const [summary, daily, payees, payers, recent, channels, unattributed] = await Promise.all([
     api("/api/agents/summary"), api("/api/agents/daily"), api("/api/agents/top-payees?limit=8"),
-    api("/api/agents/top-payers?limit=8"), api("/api/agents/recent?limit=12"), api("/api/channels/recent?limit=6"),
+    api("/api/agents/top-payers?limit=8"), api("/api/agents/recent?limit=12"), api("/api/channels/recent?limit=6"), api("/api/agents/unattributed?limit=8"),
   ]);
 
   const usdVolume = summary.byAsset.filter((a) => a.asset !== "EURC").reduce((s, a) => s + a.volume, 0);
   tiles($("#agent-tiles"), [
-    { label: "Agent payments", value: fmtInt(summary.payments) },
+    { label: "Agent payments", value: fmtInt(summary.payments), hint: "settled by known facilitators" },
     { label: "Paying agents", value: fmtInt(summary.payers), hint: "distinct payer accounts" },
     { label: "Paid APIs", value: fmtInt(summary.payees), hint: "distinct payee accounts" },
     { label: "USD stablecoin volume", value: `$${fmtNum(usdVolume)}`, hint: "USDC, USDT0 and other USD assets" },
@@ -229,6 +229,15 @@ async function renderAgents() {
     { label: "APIs used", num: true, html: (r) => fmtInt(r.payees) },
     { label: "Spent", num: true, html: (r) => `${fmtNum(r.volume, 4)} ${esc(r.asset)}` },
   ], payers);
+
+  table($("#unattributed"), [
+    { label: "Submitter", html: (r) => explorerLink("account", r.submitter) },
+    { label: "Payer", html: (r) => explorerLink("account", r.payer) },
+    { label: "Transfers", num: true, html: (r) => fmtInt(r.transfers) },
+    { label: "Payees", num: true, html: (r) => fmtInt(r.payees) },
+    { label: "Amount range", num: true, html: (r) => `${fmtPrice(r.minAmount)}–${fmtPrice(r.maxAmount)} ${esc(r.asset)}` },
+    { label: "Sample tx", html: (r) => explorerLink("tx", r.sampleTx) },
+  ], unattributed, "None in this range.");
 
   const ch = summary.channels;
   $("#channel-tiles").className = "tiles small";
@@ -302,6 +311,7 @@ async function renderData() {
     ["/api/agents/top-payees", "Most-paid APIs with price ranges"],
     ["/api/agents/top-payers", "Most active agents"],
     ["/api/agents/recent", "Latest agent payments"],
+    ["/api/agents/unattributed", "Sponsored transfers by unknown submitters (not counted)"],
     ["/api/channels/recent", "Latest MPP channel events"],
     ["/api/corridors/summary", "Flows by country, anchor and direction"],
     ["/api/corridors/daily", "Stablecoin corridor volume per day and country"],

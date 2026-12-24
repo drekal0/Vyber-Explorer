@@ -55,18 +55,21 @@ export function routes(store, meta) {
     "/api/agents/summary": (p) => {
       const since = sinceDay(p);
       const totals = store.get(`SELECT COUNT(*) AS payments, COUNT(DISTINCT payer) AS payers, COUNT(DISTINCT payee) AS payees,
-        COUNT(DISTINCT submitter) AS submitters FROM agent_payments WHERE day >= ?`, since);
-      const byAsset = store.all(`SELECT asset, COUNT(*) AS payments, SUM(amount) AS volume, AVG(amount) AS avg FROM agent_payments
+        COUNT(DISTINCT submitter) AS submitters FROM confirmed_payments WHERE day >= ?`, since);
+      const byAsset = store.all(`SELECT asset, COUNT(*) AS payments, SUM(amount) AS volume, AVG(amount) AS avg FROM confirmed_payments
         WHERE day >= ? GROUP BY asset ORDER BY payments DESC`, since).map((r) => ({ asset: r.asset, payments: r.payments, volume: n(r.volume), avgPrice: n(r.avg) }));
-      const byProtocol = store.all(`SELECT protocol, COUNT(*) AS payments FROM agent_payments WHERE day >= ? GROUP BY protocol ORDER BY payments DESC`, since);
-      const byFacilitator = store.all(`SELECT COALESCE(facilitator, 'Unattributed') AS facilitator, submitter, COUNT(*) AS payments
-        FROM agent_payments WHERE day >= ? GROUP BY COALESCE(facilitator, submitter) ORDER BY payments DESC LIMIT 10`, since);
+      const byProtocol = store.all(`SELECT protocol, COUNT(*) AS payments FROM confirmed_payments WHERE day >= ? GROUP BY protocol ORDER BY payments DESC`, since);
+      const byFacilitator = store.all(`SELECT facilitator, submitter, COUNT(*) AS payments
+        FROM confirmed_payments WHERE day >= ? GROUP BY facilitator ORDER BY payments DESC LIMIT 10`, since);
       const channels = store.get(`SELECT COUNT(DISTINCT channel) AS channels,
         SUM(CASE WHEN kind = 'open' THEN 1 ELSE 0 END) AS opens, SUM(CASE WHEN kind = 'close' THEN 1 ELSE 0 END) AS closes,
         SUM(CASE WHEN kind = 'open' THEN amount ELSE 0 END) AS deposited, SUM(CASE WHEN kind = 'withdraw' THEN amount ELSE 0 END) AS withdrawn
         FROM channel_events WHERE day >= ?`, since);
+      const unattributed = store.get(`SELECT COUNT(*) AS transfers, COUNT(DISTINCT submitter) AS submitters, COUNT(DISTINCT payer) AS payers
+        FROM agent_payments WHERE protocol = 'sponsored-unattributed' AND day >= ?`, since);
       return {
         ...totals,
+        unattributed,
         byAsset,
         byProtocol,
         byFacilitator,
@@ -74,19 +77,25 @@ export function routes(store, meta) {
       };
     },
 
-    "/api/agents/daily": (p) => store.all(`SELECT day, asset, COUNT(*) AS payments, SUM(amount) AS volume FROM agent_payments
+    "/api/agents/daily": (p) => store.all(`SELECT day, asset, COUNT(*) AS payments, SUM(amount) AS volume FROM confirmed_payments
       WHERE day >= ? GROUP BY day, asset ORDER BY day`, sinceDay(p)).map((r) => ({ day: r.day, asset: r.asset, payments: r.payments, volume: n(r.volume) })),
 
     "/api/agents/top-payees": (p) => store.all(`SELECT payee, COUNT(*) AS payments, COUNT(DISTINCT payer) AS payers, SUM(amount) AS volume,
-      MIN(amount) AS minPrice, MAX(amount) AS maxPrice, asset FROM agent_payments WHERE day >= ? GROUP BY payee, asset ORDER BY payments DESC LIMIT ?`,
+      MIN(amount) AS minPrice, MAX(amount) AS maxPrice, asset FROM confirmed_payments WHERE day >= ? GROUP BY payee, asset ORDER BY payments DESC LIMIT ?`,
       sinceDay(p), clampLimit(p.get("limit"))).map((r) => ({ ...r, volume: n(r.volume), minPrice: n(r.minPrice), maxPrice: n(r.maxPrice) })),
 
     "/api/agents/top-payers": (p) => store.all(`SELECT payer, COUNT(*) AS payments, COUNT(DISTINCT payee) AS payees, SUM(amount) AS volume, asset
-      FROM agent_payments WHERE day >= ? GROUP BY payer, asset ORDER BY payments DESC LIMIT ?`,
+      FROM confirmed_payments WHERE day >= ? GROUP BY payer, asset ORDER BY payments DESC LIMIT ?`,
       sinceDay(p), clampLimit(p.get("limit"))).map((r) => ({ ...r, volume: n(r.volume) })),
 
     "/api/agents/recent": (p) => store.all(`SELECT id, tx_hash AS txHash, ledger, closed_at AS closedAt, protocol, facilitator, payer, payee, asset,
-      amount_decimal AS amount FROM agent_payments ORDER BY ledger DESC, id DESC LIMIT ?`, clampLimit(p.get("limit"))),
+      amount_decimal AS amount FROM confirmed_payments ORDER BY ledger DESC, id DESC LIMIT ?`, clampLimit(p.get("limit"))),
+
+    /** Sponsored transfers by unknown submitters: leads for the registry, not counted as agent payments. */
+    "/api/agents/unattributed": (p) => store.all(`SELECT submitter, payer, asset, COUNT(*) AS transfers, COUNT(DISTINCT payee) AS payees,
+      MIN(amount) AS minAmount, MAX(amount) AS maxAmount, MAX(closed_at) AS lastSeen, MAX(tx_hash) AS sampleTx FROM agent_payments
+      WHERE protocol = 'sponsored-unattributed' AND day >= ? GROUP BY submitter, payer, asset ORDER BY transfers DESC LIMIT ?`,
+      sinceDay(p), clampLimit(p.get("limit"))).map((r) => ({ ...r, minAmount: n(r.minAmount), maxAmount: n(r.maxAmount) })),
 
     "/api/channels/recent": (p) => store.all(`SELECT id, kind, channel, tx_hash AS txHash, ledger, closed_at AS closedAt, from_addr AS "from", to_addr AS "to",
       amount FROM channel_events ORDER BY ledger DESC, id DESC LIMIT ?`, clampLimit(p.get("limit"))).map((r) => ({ ...r, amount: r.amount === null ? null : n(r.amount) })),

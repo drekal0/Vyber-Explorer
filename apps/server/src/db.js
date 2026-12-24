@@ -22,6 +22,10 @@ CREATE TABLE IF NOT EXISTS agent_payments (
 CREATE INDEX IF NOT EXISTS agent_payments_day ON agent_payments(day);
 CREATE INDEX IF NOT EXISTS agent_payments_payee ON agent_payments(payee);
 
+-- Only payments settled by a facilitator in the registry count as agent payments.
+CREATE VIEW IF NOT EXISTS confirmed_payments AS
+  SELECT * FROM agent_payments WHERE protocol <> 'sponsored-unattributed';
+
 CREATE TABLE IF NOT EXISTS channel_events (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL,
@@ -86,6 +90,16 @@ export class Store {
   addPayment(p) {
     this.insertPayment.run(p.id, p.txHash, p.ledger, p.closedAt, day(p.closedAt), p.protocol, p.facilitator ?? null,
       p.submitter, p.payer, p.payee, p.asset, p.assetContract, BigInt(p.amount), p.amountDecimal);
+  }
+
+  /** Label stored unattributed transfers whose submitter has since been added to the registry. */
+  relabel(index) {
+    const upd = this.db.prepare("UPDATE agent_payments SET protocol = ?, facilitator = ? WHERE submitter = ? AND protocol = 'sponsored-unattributed'");
+    let n = 0;
+    this.tx(() => {
+      for (const [account, f] of index.facilitatorByAccount) n += Number(upd.run(f.protocol, f.name, account).changes);
+    });
+    return n;
   }
 
   addChannelEvent(c) {

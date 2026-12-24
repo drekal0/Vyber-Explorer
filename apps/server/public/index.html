@@ -47,7 +47,6 @@
       <div class="card">
         <h2>By settlement protocol</h2>
         <div id="by-protocol"></div>
-        <p class="note">Unattributed: sponsored transfers whose submitter is not in the registry yet. <a href="#" data-goto="data">How this works</a></p>
       </div>
       <div class="card">
         <h2>Facilitators</h2>
@@ -63,6 +62,11 @@
         <h2>Most active agents</h2>
         <div id="top-payers"></div>
       </div>
+    </div>
+    <div class="card">
+      <h2>Unattributed sponsored transfers</h2>
+      <div id="unattributed"></div>
+      <p class="note">Not counted above. These settle the same way as x402 and MPP, but the submitter is not a known facilitator, so they may come from any gasless app. <a href="#" data-goto="data">How this works</a></p>
     </div>
     <div class="card">
       <h2>MPP payment channels</h2>
@@ -116,8 +120,8 @@
         The explorer counts a transfer as an agent payment when the transaction has exactly one operation calling <code>transfer</code>
         on that token, the payer signed an auth entry for it, and the transaction source is not the payer.</p>
       <p>The protocol label comes from the registry of known facilitator accounts. Sponsored transfers from accounts that are not in the
-        registry are shown as <em>unattributed</em> rather than guessed. Other gasless apps use the same pattern, so unattributed numbers
-        are an upper bound for agent traffic.</p>
+        registry are listed separately as <em>unattributed</em> and are never counted as agent payments, because other gasless apps
+        settle the same way.</p>
       <h3>MPP channels</h3>
       <p>Channel <code>open</code>, <code>withdraw</code>, <code>refund</code> and <code>close</code> events from the one-way payment-channel
         contract. Payments inside a channel are off-chain, so only deposits and settlements are visible.</p>

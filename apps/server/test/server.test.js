@@ -38,7 +38,7 @@ test("demo data goes through the real pipeline and self-paid transfers are exclu
   assert.ok(counts.payments > 0);
   // The demo adds 10 self-paid transfers per day; none may be counted.
   const n = store.get("SELECT COUNT(*) AS n FROM agent_payments").n;
-  assert.equal(n, counts.payments);
+  assert.equal(n, counts.payments + counts.unattributed);
   const selfPaid = store.get("SELECT COUNT(*) AS n FROM agent_payments WHERE payer = submitter").n;
   assert.equal(selfPaid, 0);
 });
@@ -54,7 +54,11 @@ test("agent summary totals match the stored rows", async () => {
   assert.equal(s.payments, counts.payments);
   assert.equal(s.byProtocol.reduce((a, r) => a + r.payments, 0), counts.payments);
   assert.ok(s.byProtocol.some((r) => r.protocol === "x402"));
-  assert.ok(s.byFacilitator.some((r) => r.facilitator === "Unattributed"));
+  assert.ok(counts.unattributed > 0);
+  assert.equal(s.unattributed.transfers, counts.unattributed, "unattributed transfers are reported apart from the totals");
+  assert.ok(!s.byProtocol.some((r) => r.protocol === "sponsored-unattributed"));
+  const leads = await get("/api/agents/unattributed?limit=200");
+  assert.equal(leads.reduce((a, r) => a + r.transfers, 0), counts.unattributed);
   assert.ok(s.channels.opens >= 1);
 });
 
@@ -129,7 +133,7 @@ test("processTransactions keeps only sponsored transfers from successful transac
     { status: "SUCCESS", txHash: "x", ledger: 11, createdAt: 1766538005, envelopeXdr: "not-xdr" },
   ];
   const r = processTransactions(txs, { store: s, index: idx, passphrase: PASSPHRASES.pubnet });
-  assert.deepEqual(r, { scanned: 4, transferCalls: 2, payments: 1, parseErrors: 1 });
+  assert.deepEqual(r, { scanned: 4, transferCalls: 2, payments: 0, unattributed: 1, parseErrors: 1 });
   const row = s.get("SELECT * FROM agent_payments");
   assert.equal(row.tx_hash, a.hash);
   assert.equal(row.closed_at, "2025-12-24T01:00:00Z");
@@ -275,4 +279,19 @@ test("events loop recovers when its start or saved cursor falls out of the RPC's
     assert.equal(starts[1], oldest + 120);
     s.close();
   }
+});
+
+test("adding a facilitator to the registry relabels transfers already stored", async () => {
+  const { sponsoredTransferTx, kp } = await import("../../../packages/decoder/test/fixtures.js");
+  const s = openDb(":memory:");
+  const facilitator = kp();
+  const a = await sponsoredTransferTx({ payer: kp(), payee: kp().publicKey(), amount: 1000000, facilitator });
+  processTransactions([{ status: "SUCCESS", txHash: a.hash, ledger: 10, createdAt: 1766538000, envelopeXdr: a.envelope }],
+    { store: s, index: indexRegistry(registry, "pubnet"), passphrase: PASSPHRASES.pubnet });
+  assert.equal(s.get("SELECT COUNT(*) AS n FROM confirmed_payments").n, 0);
+  const reg = structuredClone(registry);
+  reg.facilitators.push({ name: "F", protocol: "x402", network: "pubnet", accounts: [facilitator.publicKey()], source: "test" });
+  assert.equal(s.relabel(indexRegistry(reg, "pubnet")), 1);
+  assert.equal(s.get("SELECT facilitator FROM confirmed_payments").facilitator, "F");
+  s.close();
 });

@@ -12,6 +12,9 @@ const { resolved, index } = await prepareRegistry(config);
 console.info(`[vyber] network=${config.network} rpc=${config.rpcUrl} db=${config.dbPath}`);
 console.info(`[vyber] tracking ${index.assetByContract.size} assets, ${index.facilitatorByAccount.size} facilitator accounts, ${index.anchorByName.size} anchors`);
 
+const relabelled = store.relabel(index);
+if (relabelled) console.info(`[vyber] ${relabelled} stored transfers now attributed to registry facilitators`);
+
 const server = createApiServer(store, { mode: "live", network: config.network, registry: resolved });
 server.listen(config.port, config.host, () => console.info(`[vyber] dashboard and API on http://${config.host}:${config.port}`));
 
