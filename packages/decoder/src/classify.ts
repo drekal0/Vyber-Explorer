@@ -77,6 +77,7 @@ export function classifyAgentPayment(
  * - stablecoin sent to an anchor account   -> off-ramp (crypto out to local money)
  * - stablecoin sent from an anchor account -> on-ramp  (local money in to crypto)
  * - local-currency token minted / burned   -> local-mint / local-burn
+ * - local-currency token sent to / from the anchor's own account -> local-to-anchor / local-from-anchor
  * Transfers between two accounts of the same anchor are internal and skipped.
  */
 export function classifyCorridorFlow(event: TokenEvent, index: RegistryIndex): CorridorFlow | null {
@@ -97,6 +98,19 @@ export function classifyCorridorFlow(event: TokenEvent, index: RegistryIndex): C
   if (asset.kind === "local-currency") {
     const anchor = asset.anchor ? index.anchorByName.get(asset.anchor) : undefined;
     if (!anchor) return null;
+    const own = (a?: string) => a !== undefined && index.anchorByAccount.get(a)?.name === anchor.name;
+    if (event.kind === "transfer") {
+      // Anchors often hand out and take back their token from a distribution account.
+      if (own(event.to) === own(event.from)) return null;
+      const toAnchor = own(event.to);
+      return {
+        ...base, anchor: anchor.name, country: anchor.country, currency: anchor.currency,
+        direction: toAnchor ? "local-to-anchor" : "local-from-anchor",
+        counterparty: toAnchor ? event.from : event.to,
+      };
+    }
+    // Minting to, or burning from, the anchor's own account is treasury activity, not a customer flow.
+    if (own(event.kind === "mint" ? event.to : event.from)) return null;
     if (event.kind === "mint") {
       return { ...base, anchor: anchor.name, country: anchor.country, currency: anchor.currency, direction: "local-mint", counterparty: event.to };
     }

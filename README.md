@@ -90,7 +90,9 @@ Since Protocol 23 (CAP-67), ordinary Stellar payments emit the same `transfer`, 
 
 - Stablecoin sent **to** an anchor account: **off-ramp** (cash out to local money).
 - Stablecoin sent **from** an anchor account: **on-ramp** (local deposit into stablecoin).
-- Local-currency token **minted / burned** by an anchor: local deposit / withdrawal, reported in that currency's own units and never added to stablecoin totals.
+- Local-currency token (such as NGNC) **minted, burned, or sent to or from** the anchor's own account: reported in that currency's own units and never added to stablecoin totals.
+
+These are on-chain movements, not proof of a customer cash-out: an anchor's treasury transfers with outside accounts look the same.
 
 Anchor accounts and local-currency assets are read from each anchor's own `stellar.toml` (SEP-1) using the `homeDomain` in the registry, so the explorer does not rely on hand-copied addresses.
 
@@ -104,7 +106,7 @@ Agent payments   RPC getTransactions (every tx, 200 per call)
                    No per-transaction lookups: one call covers up to 200 transactions.
 
 Corridors and    RPC getEvents, filtered to: stablecoin transfers to/from registry anchor accounts,
-MPP channels       anchors' local-currency mints and burns, and channel events
+MPP channels       anchors' local-currency token events, and channel events
                    -> decodeTokenEvent / decodeChannelEvent -> classifyCorridorFlow -> SQLite
                    Ordinary stablecoin traffic is never downloaded.
 
@@ -119,7 +121,7 @@ The RPC client keeps to `RPC_RPS` calls per second and retries HTTP 429, 5xx and
 
 - **Assets**: USDC, EURC, USDT0, MGUSD and USDGLO, with issuers taken from the [Stellar Ecosystem DB](https://github.com/lumenloop/stellar-ecosystem-db). Contract ids are computed from code and issuer.
 - **Facilitators**: x402 facilitators and MPP fee payers, by account. **Empty at launch**: see below.
-- **Anchors**: name, country, currency and home domain. **Empty at launch**: see below.
+- **Anchors**: SeevCash (Ghana) and Link's NGNC (Nigeria), with accounts taken from their own `stellar.toml` files.
 
 The registry only accepts entries with a public source. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -127,7 +129,7 @@ The registry only accepts entries with a public source. See [CONTRIBUTING.md](CO
 
 Being upfront, as the hackathon asks:
 
-**Working and tested (32 tests):**
+**Working and tested (34 tests):**
 - The decoder, tested on real signed Stellar transactions built with `@stellar/stellar-sdk` 17.4.0: sponsored transfers, fee bumps, V2 auth, self-paid transfers (correctly ignored), muxed transfer values, channel events, corridor flows, and `stellar.toml` parsing.
 - Both live indexer loops, tested end to end against a mock Stellar RPC: start ledgers, cursor paging, retrying a failed page instead of skipping it, classification and storage.
 - The rate-limited RPC client: 429 retries with `Retry-After`, no retries on JSON-RPC errors, and the calls-per-second limit.
@@ -135,7 +137,8 @@ Being upfront, as the hackathon asks:
 
 **Not yet done:**
 - **Only partly run against live mainnet.** A first live run on Dec 24 confirmed the RPC connection and `getEvents` paging. It also showed that per-transaction lookups were too heavy for the public RPC (HTTP 429), which led to the `getTransactions` design above. The new agent scan has since run on mainnet without rate-limit errors and found its first sponsored transfer. The corridor and channel loop has not completed a live run yet.
-- **The facilitator and anchor lists are empty.** Real accounts need verifying from public sources before they go in. Until then, the live agent-payment count stays at zero, matching transfers appear only in the unattributed table, and corridor charts stay empty.
+- **The facilitator list is empty.** Real accounts need verifying from public sources before they go in. Until then, the live agent-payment count stays at zero and matching transfers appear only in the unattributed table.
+- **Two anchors so far.** Corridor numbers cover SeevCash and NGNC only, not all African flows on Stellar.
 - **History is limited.** Corridors and channels go back as far as the RPC keeps events (often about 7 days). The agent scan reads every transaction, so it starts one hour back by default; set `AGENT_BACKFILL_LEDGERS` higher on a dedicated RPC. Longer history needs a data lake source such as Galexie.
 - Demo mode data is generated, not real activity, and is labelled that way everywhere.
 

@@ -36,7 +36,7 @@ export function buildDemoRegistry(base) {
   const registry = {
     ...base,
     assets: [
-      ...base.assets,
+      ...base.assets.filter((a) => a.kind === "stablecoin"),
       { code: "DNGN", issuer: ngnIssuer.publicKey(), label: "DNGN (demo naira)", kind: "local-currency", anchor: "Demo Anchor Lagos" },
     ],
     facilitators: [

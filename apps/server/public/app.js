@@ -9,7 +9,7 @@ const SLOTS = ["var(--series-1)", "var(--series-2)", "var(--series-3)"];
 const OTHER = "var(--series-other)";
 const COUNTRY_NAMES = { NG: "Nigeria", KE: "Kenya", GH: "Ghana", ZA: "South Africa", UG: "Uganda", TZ: "Tanzania", RW: "Rwanda", ZM: "Zambia", SN: "Senegal", CM: "Cameroon", CI: "Côte d'Ivoire" };
 const PROTOCOL_LABELS = { "x402": "x402", "mpp-charge": "MPP charge", "sponsored-unattributed": "Unattributed sponsored transfer" };
-const DIRECTION_LABELS = { "off-ramp": "Off-ramp", "on-ramp": "On-ramp", "local-mint": "Local deposit (mint)", "local-burn": "Local withdrawal (burn)" };
+const DIRECTION_LABELS = { "off-ramp": "Off-ramp", "on-ramp": "On-ramp", "local-mint": "Local deposit (mint)", "local-burn": "Local withdrawal (burn)", "local-to-anchor": "Local token to anchor", "local-from-anchor": "Local token from anchor" };
 
 const api = async (path) => {
   const sep = path.includes("?") ? "&" : "?";

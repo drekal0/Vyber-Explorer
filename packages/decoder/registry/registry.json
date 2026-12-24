@@ -5,8 +5,34 @@
     { "code": "EURC", "issuer": "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2", "label": "EURC", "kind": "stablecoin" },
     { "code": "USDT0", "issuer": "GATISXX6BZ6NC7IKQBY37CJD4SOZL3CYZJWXEDG6JVIY4WBS6KXJHN6Q", "label": "USDT0", "kind": "stablecoin" },
     { "code": "MGUSD", "issuer": "GAIUGZZZSL47BKH27SUDZESZELFJDPE2UM52RACOSFJ7BIVBGKUEJSUZ", "label": "MGUSD", "kind": "stablecoin" },
-    { "code": "USDGLO", "issuer": "GBBS25EGYQPGEZCGCFBKG4OAGFXU6DSOQBGTHELLJT3HZXZJ34HWS6XV", "label": "USDGLO", "kind": "stablecoin" }
+    { "code": "USDGLO", "issuer": "GBBS25EGYQPGEZCGCFBKG4OAGFXU6DSOQBGTHELLJT3HZXZJ34HWS6XV", "label": "USDGLO", "kind": "stablecoin" },
+    { "code": "NGNC", "issuer": "GASBV6W7GGED66MXEVC7YZHTWWYMSVYEY35USF2HJZBLABLYIFQGXZY6", "label": "NGNC", "kind": "local-currency", "anchor": "Link (NGNC)" }
   ],
   "facilitators": [],
-  "anchors": []
+  "anchors": [
+    {
+      "name": "SeevCash",
+      "country": "GH",
+      "currency": "GHS",
+      "network": "pubnet",
+      "homeDomain": "anchor.seevcash.com",
+      "accounts": [
+        "GAKUITVNUWI45UKO6IUB3WBIGC7WCFYQFBBAFNGH7RDKWTX55ZAGAXWV",
+        "GBNESOPYCFHLKIFFM73CTLSMFVTF4IUDPBD36IJN55E4N646SUO7U53Z"
+      ],
+      "source": "https://anchor.seevcash.com/.well-known/stellar.toml"
+    },
+    {
+      "name": "Link (NGNC)",
+      "country": "NG",
+      "currency": "NGN",
+      "network": "pubnet",
+      "homeDomain": "ngnc.online",
+      "accounts": [
+        "GASBV6W7GGED66MXEVC7YZHTWWYMSVYEY35USF2HJZBLABLYIFQGXZY6",
+        "GCQLPBWOQ5PAJYEEQBE7GDSY7X3LCYKFEBKOCNF3OUA6F74ORK74HVSQ"
+      ],
+      "source": "https://ngnc.online/.well-known/stellar.toml"
+    }
+  ]
 }

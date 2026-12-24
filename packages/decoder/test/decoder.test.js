@@ -226,3 +226,22 @@ test("transferFromTx on a self-paid transfer gives a transfer that is not an age
   assert.ok(t);
   assert.equal(classifyAgentPayment(t, tx, indexRegistry(baseRegistry(), "pubnet")), null);
 });
+
+test("corridor: local-currency transfers with the anchor count, its internal moves do not", () => {
+  const issuer = kp().publicKey();
+  const dist = kp().publicKey();
+  const user = kp().publicKey();
+  const reg = baseRegistry();
+  reg.assets.push({ code: "NGNX", issuer, label: "NGNX", kind: "local-currency", anchor: "A" });
+  reg.anchors.push({ name: "A", country: "NG", currency: "NGN", network: "pubnet", accounts: [issuer, dist], source: "test" });
+  const idx = indexRegistry(reg, "pubnet");
+  const contractId = new Asset("NGNX", issuer).contractId(PASSPHRASE);
+  const asset = `NGNX:${issuer}`;
+  const t = (from, to) => classifyCorridorFlow(decodeTokenEvent(transferEvent({ from, to, amount: 10, txHash: "z", contractId, asset })), idx);
+  assert.equal(t(user, dist).direction, "local-to-anchor");
+  assert.equal(t(dist, user).direction, "local-from-anchor");
+  assert.equal(t(dist, user).counterparty, user);
+  assert.equal(t(user, kp().publicKey()), null, "user-to-user transfers are not corridor flows");
+  const mint = decodeTokenEvent(mintBurnEvent({ kind: "mint", account: dist, amount: 10, txHash: "m", contractId, asset }));
+  assert.equal(classifyCorridorFlow(mint, idx), null, "minting to the anchor's own account is internal");
+});

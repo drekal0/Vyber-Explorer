@@ -12,6 +12,9 @@ import { indexRegistry, PASSPHRASES } from "vyber-decoder";
 const require = createRequire(import.meta.url);
 const registry = JSON.parse(readFileSync(require.resolve("vyber-decoder/registry/registry.json"), "utf8"));
 
+/** The registry with stablecoins only. */
+const bare = () => ({ ...structuredClone(registry), anchors: [], assets: registry.assets.filter((a) => a.kind === "stablecoin") });
+
 let server, base, store, counts;
 
 before(async () => {
@@ -103,10 +106,10 @@ test("the dashboard is served", async () => {
 
 test("getEvents filters stay within RPC limits and never pull all stablecoin traffic", async () => {
   const { Keypair } = await import("@stellar/stellar-sdk");
-  const noAnchors = buildEventFilters(indexRegistry(registry, "pubnet"));
+  const noAnchors = buildEventFilters(indexRegistry(bare(), "pubnet"));
   assert.equal(noAnchors.filters.length, 1, "with no anchors only the channel filter is sent");
 
-  const reg = structuredClone(registry);
+  const reg = bare();
   reg.anchors = Array.from({ length: 12 }, (_, i) => ({ name: `A${i}`, country: "NG", currency: "NGN", network: "pubnet", accounts: [Keypair.random().publicKey()], source: "test" }));
   const { filters, dropped } = buildEventFilters(indexRegistry(reg, "pubnet"));
   assert.ok(filters.length <= 5);
@@ -216,7 +219,7 @@ test("live indexer: both loops page through RPC, classify, and only move cursors
   });
 
   const s = openDb(":memory:");
-  const idx = indexRegistry(registry, "pubnet");
+  const idx = indexRegistry(bare(), "pubnet");
   const ac = new AbortController();
   const config = { network: "pubnet", pollMs: 30, agentBackfillLedgers: 720, channelContracts: [] };
   const quiet = { info() {}, warn() {}, error() {} };
@@ -251,12 +254,15 @@ test("live indexer: both loops page through RPC, classify, and only move cursors
 test("events loop recovers when its start or saved cursor falls out of the RPC's retained range", async () => {
   const { runEventsLoop } = await import("../src/indexer.js");
   const quiet = { info() {}, warn() {}, error() {} };
-  const idx = indexRegistry(registry, "pubnet");
+  const idx = indexRegistry(bare(), "pubnet");
   const config = { network: "pubnet", pollMs: 5, channelContracts: [] };
   const oldCursor = `${(BigInt(65000000) << 32n).toString().padStart(19, "0")}-0000000000`;
   for (const saved of [undefined, oldCursor]) {
     const s = openDb(":memory:");
-    if (saved) s.setState("eventsCursor", saved);
+    if (saved) {
+      s.setState("eventsCursor", saved);
+      s.setState("eventsFilters", JSON.stringify(buildEventFilters(idx).filters));
+    }
     const ac = new AbortController();
     const starts = [];
     // The window has moved on since getHealth, as it did on the first mainnet runs.
@@ -293,5 +299,29 @@ test("adding a facilitator to the registry relabels transfers already stored", a
   reg.facilitators.push({ name: "F", protocol: "x402", network: "pubnet", accounts: [facilitator.publicKey()], source: "test" });
   assert.equal(s.relabel(indexRegistry(reg, "pubnet")), 1);
   assert.equal(s.get("SELECT facilitator FROM confirmed_payments").facilitator, "F");
+  s.close();
+});
+
+test("the shipped registry: every anchor account is watched, and adding anchors re-reads history", async () => {
+  const { runEventsLoop } = await import("../src/indexer.js");
+  const idx = indexRegistry(registry, "pubnet");
+  const { filters, dropped } = buildEventFilters(idx);
+  assert.deepEqual(dropped, []);
+  assert.ok(filters.length <= 5);
+  for (const a of registry.anchors) assert.ok(a.source.startsWith("https://"), "every anchor has a public source");
+
+  const s = openDb(":memory:");
+  s.setState("eventsCursor", "123-0");
+  s.setState("eventsFilters", JSON.stringify(buildEventFilters(indexRegistry(bare(), "pubnet")).filters));
+  const ac = new AbortController();
+  let first;
+  const rpc = {
+    getLatestLedger: async () => ({ sequence: 1000000 }),
+    getHealth: async () => ({ oldestLedger: 900000 }),
+    getEvents: async (p) => { first ??= p; ac.abort(); return { events: [], cursor: "9", latestLedger: 1000000 }; },
+  };
+  await runEventsLoop({ config: { pollMs: 5, channelContracts: [] }, rpc, store: s, index: idx, log: { info() {}, warn() {}, error() {} }, signal: ac.signal });
+  assert.equal(first.cursor, undefined);
+  assert.equal(first.startLedger, 900120);
   s.close();
 });

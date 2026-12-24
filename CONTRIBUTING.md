@@ -4,7 +4,7 @@ Thanks for helping. This project aims to have several active maintainers, so con
 
 ## Easiest first contribution: the registry
 
-`packages/decoder/registry/registry.json` decides what the explorer can name. Two lists are empty and need the community:
+`packages/decoder/registry/registry.json` decides what the explorer can name. Both of these lists need the community:
 
 **Facilitators** (x402 facilitators, MPP fee payers):
 

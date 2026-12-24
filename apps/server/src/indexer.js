@@ -17,7 +17,7 @@ const MAX_TOPIC_PATTERNS = 5;
  * Agent payments do not use getEvents at all (see runTxLoop), so we only ask for:
  * - stablecoin transfers to or from a registry anchor account (topic filters on the address,
  *   so ordinary USDC traffic is never downloaded);
- * - mints and burns of anchors' local-currency tokens;
+ * - every event of anchors' local-currency tokens (low volume);
  * - MPP channel open/close/withdraw/refund events.
  * Returns { filters, dropped } where dropped lists anchor accounts that did not fit.
  */
@@ -33,7 +33,7 @@ export function buildEventFilters(index, channelContracts = []) {
 
   const localFilters = [];
   for (let i = 0; i < local.length; i += MAX_CONTRACTS) {
-    localFilters.push({ type: "contract", contractIds: local.slice(i, i + MAX_CONTRACTS), topics: [[sym("mint"), "**"], [sym("burn"), "**"]] });
+    localFilters.push({ type: "contract", contractIds: local.slice(i, i + MAX_CONTRACTS), topics: [["**"]] });
   }
 
   // Each anchor account needs two patterns: as receiver (off-ramp) and as sender (on-ramp).
@@ -153,7 +153,10 @@ export async function runEventsLoop({ config, rpc, store, index, log, signal }) 
   const { filters, dropped } = buildEventFilters(index, config.channelContracts);
   if (dropped.length) log.warn(`[corridors] ${dropped.length} anchor accounts did not fit in one RPC request and are not tracked yet`);
   log.info(`[corridors] watching ${index.anchorByAccount.size - dropped.length} anchor accounts and MPP channel events (${filters.length} filters)`);
-  let cursor = store.getState("eventsCursor");
+  // When the registry changes, old progress was made with different filters: read history again.
+  // Rows are keyed by event id, so nothing is counted twice.
+  const filterKey = JSON.stringify(filters);
+  let cursor = store.getState("eventsFilters") === filterKey ? store.getState("eventsCursor") : undefined;
   let startLedger;
   if (!cursor) {
     const s = await startLedgerFor(rpc, Number.MAX_SAFE_INTEGER, config.startLedger);
@@ -167,6 +170,7 @@ export async function runEventsLoop({ config, rpc, store, index, log, signal }) 
       if (page.cursor) {
         cursor = page.cursor;
         store.setState("eventsCursor", cursor);
+        store.setState("eventsFilters", filterKey);
       }
       if (c.flows || c.channels) log.info(`[corridors] ${c.events} events -> ${c.flows} corridor flows, ${c.channels} channel events`);
       if ((page.events?.length ?? 0) < 1000) await sleep(config.pollMs, signal);

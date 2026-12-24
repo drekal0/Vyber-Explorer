@@ -98,7 +98,7 @@ export interface ChannelEvent {
   effectiveAtLedger?: number;
 }
 
-export type CorridorDirection = "off-ramp" | "on-ramp" | "local-mint" | "local-burn";
+export type CorridorDirection = "off-ramp" | "on-ramp" | "local-mint" | "local-burn" | "local-to-anchor" | "local-from-anchor";
 
 /** One flow through an African anchor. */
 export interface CorridorFlow {
