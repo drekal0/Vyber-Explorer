@@ -57,12 +57,43 @@ export async function prepareRegistry(config, log = console) {
   return { resolved, index: indexRegistry(resolved, config.network) };
 }
 
+// The RPC drops its oldest ledger every few seconds, so never start exactly on the edge.
+// 120 ledgers is about ten minutes of headroom.
+const EDGE_MARGIN = 120;
+
+/** Ledger encoded in an RPC cursor (a TOID, optionally followed by "-eventIndex"), or null. */
+export function cursorLedger(cursor) {
+  try {
+    return Number(BigInt(String(cursor).split("-")[0]) >> 32n);
+  } catch {
+    return null;
+  }
+}
+
+/** The retained range from an RPC "must be within the ledger range: A - B" error, or null. */
+export function rangeFromError(message) {
+  const m = /ledger range:\s*(\d+)\s*-\s*(\d+)/.exec(message ?? "");
+  return m ? { oldest: Number(m[1]), latest: Number(m[2]) } : null;
+}
+
+/**
+ * After a range error, decide where to resume. Returns a new start ledger only when our
+ * position is older than what the RPC still keeps; otherwise null (just retry the page).
+ */
+export function resumeAfterRangeError(message, { cursor, startLedger }) {
+  const range = rangeFromError(message);
+  if (!range) return null;
+  const at = cursor ? cursorLedger(cursor) : startLedger;
+  if (at === null || at === undefined || at > range.oldest) return null;
+  return { from: at, start: Math.min(range.oldest + EDGE_MARGIN, range.latest) };
+}
+
 async function startLedgerFor(rpc, wantedBack, explicit) {
   const latest = await rpc.getLatestLedger();
   const health = await rpc.getHealth().catch(() => null);
   const oldest = health?.oldestLedger ?? latest.sequence - 17280;
   const wanted = explicit ?? latest.sequence - wantedBack;
-  return { start: Math.max(wanted, oldest), latest: latest.sequence, oldest };
+  return { start: Math.min(Math.max(wanted, oldest + EDGE_MARGIN), latest.sequence), latest: latest.sequence, oldest };
 }
 
 /**
@@ -104,6 +135,13 @@ export async function runTxLoop({ config, rpc, store, index, log, signal }) {
       }
       if (txs.length < 200) await sleep(config.pollMs, signal);
     } catch (e) {
+      const resume = resumeAfterRangeError(e.message, { cursor, startLedger });
+      if (resume) {
+        log.warn(`[agents] ledger ${resume.from} is no longer kept by the RPC: continuing from ${resume.start}, ledgers in between are not indexed`);
+        cursor = undefined;
+        startLedger = resume.start;
+        continue;
+      }
       log.error(`[agents] ${e.message} (will retry this page)`);
       await sleep(config.pollMs * 2, signal);
     }
@@ -133,6 +171,13 @@ export async function runEventsLoop({ config, rpc, store, index, log, signal }) 
       if (c.flows || c.channels) log.info(`[corridors] ${c.events} events -> ${c.flows} corridor flows, ${c.channels} channel events`);
       if ((page.events?.length ?? 0) < 1000) await sleep(config.pollMs, signal);
     } catch (e) {
+      const resume = resumeAfterRangeError(e.message, { cursor, startLedger });
+      if (resume) {
+        log.warn(`[corridors] ledger ${resume.from} is no longer kept by the RPC: continuing from ${resume.start}, ledgers in between are not indexed`);
+        cursor = undefined;
+        startLedger = resume.start;
+        continue;
+      }
       log.error(`[corridors] ${e.message} (will retry this page)`);
       await sleep(config.pollMs * 2, signal);
     }

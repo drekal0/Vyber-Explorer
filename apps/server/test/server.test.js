@@ -231,7 +231,7 @@ test("live indexer: both loops page through RPC, classify, and only move cursors
   assert.ok(txStarts.length >= 2, "the failed first page was retried from the same start");
   assert.ok(m.calls.some((c) => c.method === "getTransactions" && c.params.pagination?.cursor === "t1"));
   const firstEv = m.calls.find((c) => c.method === "getEvents");
-  assert.equal(firstEv.params.startLedger, 65900000, "event scan starts at the oldest ledger the RPC keeps");
+  assert.equal(firstEv.params.startLedger, 65900120, "event scan starts just inside the oldest ledger the RPC keeps");
   assert.equal(firstEv.params.filters.length, 1, "no anchors: only the channel filter");
   assert.equal(m.calls.filter((c) => c.method === "getTransaction").length, 0, "no per-transaction lookups");
 
@@ -242,4 +242,37 @@ test("live indexer: both loops page through RPC, classify, and only move cursors
   assert.ok(["t1", "t2"].includes(s.getState("txCursor")));
   assert.ok(["e1", "e2"].includes(s.getState("eventsCursor")));
   s.close();
+});
+
+test("events loop recovers when its start or saved cursor falls out of the RPC's retained range", async () => {
+  const { runEventsLoop } = await import("../src/indexer.js");
+  const quiet = { info() {}, warn() {}, error() {} };
+  const idx = indexRegistry(registry, "pubnet");
+  const config = { network: "pubnet", pollMs: 5, channelContracts: [] };
+  const oldCursor = `${(BigInt(65000000) << 32n).toString().padStart(19, "0")}-0000000000`;
+  for (const saved of [undefined, oldCursor]) {
+    const s = openDb(":memory:");
+    if (saved) s.setState("eventsCursor", saved);
+    const ac = new AbortController();
+    const starts = [];
+    // The window has moved on since getHealth, as it did on the first mainnet runs.
+    const oldest = 66035889;
+    const rpc = {
+      getLatestLedger: async () => ({ sequence: 66156847 }),
+      getHealth: async () => ({ oldestLedger: 66030000 }),
+      getEvents: async ({ startLedger, cursor }) => {
+        const at = cursor ? Number(BigInt(cursor.split("-")[0]) >> 32n) : startLedger;
+        starts.push(at);
+        if (at < oldest) throw new Error(`RPC getEvents: startLedger must be within the ledger range: ${oldest} - 66156848`);
+        ac.abort();
+        return { events: [], cursor: "1", latestLedger: 66156848 };
+      },
+    };
+    const guard = setTimeout(() => ac.abort(), 2000);
+    await runEventsLoop({ config, rpc, store: s, index: idx, log: quiet, signal: ac.signal });
+    clearTimeout(guard);
+    assert.equal(starts.length, 2, "one failure, then straight back in range");
+    assert.equal(starts[1], oldest + 120);
+    s.close();
+  }
 });

@@ -118,14 +118,14 @@ The registry only accepts entries with a public source. See [CONTRIBUTING.md](CO
 
 Being upfront, as the hackathon asks:
 
-**Working and tested (30 tests):**
+**Working and tested (31 tests):**
 - The decoder, tested on real signed Stellar transactions built with `@stellar/stellar-sdk` 17.4.0: sponsored transfers, fee bumps, V2 auth, self-paid transfers (correctly ignored), muxed transfer values, channel events, corridor flows, and `stellar.toml` parsing.
 - Both live indexer loops, tested end to end against a mock Stellar RPC: start ledgers, cursor paging, retrying a failed page instead of skipping it, classification and storage.
 - The rate-limited RPC client: 429 retries with `Retry-After`, no retries on JSON-RPC errors, and the calls-per-second limit.
 - The API, datasets and dashboard, tested against demo data.
 
 **Not yet done:**
-- **Only partly run against live mainnet.** A first live run on Dec 24 confirmed the RPC connection and `getEvents` paging. It also showed that per-transaction lookups were too heavy for the public RPC (HTTP 429), which led to the `getTransactions` design above. The new design is tested against a mock RPC and is awaiting its first full live run.
+- **Only partly run against live mainnet.** A first live run on Dec 24 confirmed the RPC connection and `getEvents` paging. It also showed that per-transaction lookups were too heavy for the public RPC (HTTP 429), which led to the `getTransactions` design above. The new agent scan has since run on mainnet without rate-limit errors and found its first sponsored transfer. The corridor and channel loop has not completed a live run yet.
 - **The facilitator and anchor lists are empty.** Real accounts need verifying from public sources before they go in. Until then, live agent payments show as unattributed and corridor charts stay empty.
 - **History is limited.** Corridors and channels go back as far as the RPC keeps events (often about 7 days). The agent scan reads every transaction, so it starts one hour back by default; set `AGENT_BACKFILL_LEDGERS` higher on a dedicated RPC. Longer history needs a data lake source such as Galexie.
 - Demo mode data is generated, not real activity, and is labelled that way everywhere.
