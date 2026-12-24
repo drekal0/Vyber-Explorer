@@ -11,6 +11,7 @@ import {
   indexRegistry,
   inspectEnvelope,
   parseStellarToml,
+  transferFromTx,
 } from "../dist/index.js";
 import {
   PASSPHRASE,
@@ -199,4 +200,29 @@ test("expandAnchorsFromToml adds published accounts and the local currency asset
   assert.deepEqual(errors, []);
   assert.deepEqual(registry.anchors[0].accounts, [a]);
   assert.equal(registry.assets.find((x) => x.code === "NGN").anchor, "A");
+});
+
+test("transferFromTx reads a sponsored transfer straight from the envelope", async () => {
+  const payer = kp();
+  const payee = kp().publicKey();
+  const facilitator = kp();
+  const { envelope, hash } = await sponsoredTransferTx({ payer, payee, amount: 2500000, facilitator });
+  const tx = inspectEnvelope(envelope, PASSPHRASE, hash);
+  assert.deepEqual(tx.operations[0].transferArgs, { from: payer.publicKey(), to: payee, amount: 2500000n });
+  const t = transferFromTx(tx, { ledger: 66000000, closedAt: "2026-12-24T01:00:00Z" });
+  assert.equal(t.contractId, USDC_CONTRACT);
+  assert.equal(t.eventId, `${hash}:0`);
+  const p = classifyAgentPayment(t, tx, indexRegistry(baseRegistry(), "pubnet"));
+  assert.equal(p.payer, payer.publicKey());
+  assert.equal(p.amountDecimal, "0.25");
+  assert.equal(p.ledger, 66000000);
+});
+
+test("transferFromTx on a self-paid transfer gives a transfer that is not an agent payment", () => {
+  const payer = kp();
+  const { envelope, hash } = selfPaidTransferTx({ payer, payee: kp().publicKey(), amount: 9 });
+  const tx = inspectEnvelope(envelope, PASSPHRASE, hash);
+  const t = transferFromTx(tx, { ledger: 1, closedAt: "2026-12-24T01:00:00Z" });
+  assert.ok(t);
+  assert.equal(classifyAgentPayment(t, tx, indexRegistry(baseRegistry(), "pubnet")), null);
 });

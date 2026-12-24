@@ -5,8 +5,8 @@ import { createRequire } from "node:module";
 import { createApiServer } from "../src/api.js";
 import { openDb } from "../src/db.js";
 import { seedDemo } from "../src/demo-data.js";
-import { buildFilters } from "../src/indexer.js";
-import { processEvents } from "../src/pipeline.js";
+import { buildEventFilters } from "../src/indexer.js";
+import { processTransactions } from "../src/pipeline.js";
 import { indexRegistry, PASSPHRASES } from "vyber-decoder";
 
 const require = createRequire(import.meta.url);
@@ -97,78 +97,149 @@ test("the dashboard is served", async () => {
   assert.match(html, /Vyber Explorer/);
 });
 
-test("getEvents filters stay within RPC limits", () => {
-  const idx = indexRegistry(registry, "pubnet");
-  const filters = buildFilters([...idx.assetByContract.keys()]);
+test("getEvents filters stay within RPC limits and never pull all stablecoin traffic", async () => {
+  const { Keypair } = await import("@stellar/stellar-sdk");
+  const noAnchors = buildEventFilters(indexRegistry(registry, "pubnet"));
+  assert.equal(noAnchors.filters.length, 1, "with no anchors only the channel filter is sent");
+
+  const reg = structuredClone(registry);
+  reg.anchors = Array.from({ length: 12 }, (_, i) => ({ name: `A${i}`, country: "NG", currency: "NGN", network: "pubnet", accounts: [Keypair.random().publicKey()], source: "test" }));
+  const { filters, dropped } = buildEventFilters(indexRegistry(reg, "pubnet"));
   assert.ok(filters.length <= 5);
-  assert.ok(filters.every((f) => !f.contractIds || f.contractIds.length <= 5));
-  assert.throws(() => buildFilters(Array.from({ length: 21 }, (_, i) => `C${i}`)));
+  for (const f of filters) {
+    assert.ok(!f.contractIds || f.contractIds.length <= 5);
+    assert.ok(f.topics.length <= 5);
+  }
+  const transferFilters = filters.filter((f) => f.contractIds);
+  assert.ok(transferFilters.every((f) => f.topics.every((t) => t.length >= 3)), "every transfer pattern names an anchor address");
+  assert.equal(dropped.length, 12 - 8, "4 filters x 2 accounts fit, the rest are reported");
 });
 
-test("failed transaction lookups are counted, not fatal", async () => {
+test("processTransactions keeps only sponsored transfers from successful transactions", async () => {
+  const { sponsoredTransferTx, selfPaidTransferTx, kp } = await import("../../../packages/decoder/test/fixtures.js");
   const s = openDb(":memory:");
   const idx = indexRegistry(registry, "pubnet");
-  const { transferEvent, kp } = await import("../../../packages/decoder/test/fixtures.js");
-  const ev = transferEvent({ from: kp().publicKey(), to: kp().publicKey(), amount: 5, txHash: "f".repeat(64) });
-  const r = await processEvents([ev], { store: s, index: idx, passphrase: PASSPHRASES.pubnet, getEnvelope: async () => { throw new Error("rpc down"); } });
-  assert.equal(r.txErrors, 1);
-  assert.equal(r.payments, 0);
+  const a = await sponsoredTransferTx({ payer: kp(), payee: kp().publicKey(), amount: 1000000, facilitator: kp() });
+  const b = await sponsoredTransferTx({ payer: kp(), payee: kp().publicKey(), amount: 1000000, facilitator: kp() });
+  const c = selfPaidTransferTx({ payer: kp(), payee: kp().publicKey(), amount: 5 });
+  const txs = [
+    { status: "SUCCESS", txHash: a.hash, ledger: 10, createdAt: 1766538000, envelopeXdr: a.envelope },
+    { status: "FAILED", txHash: b.hash, ledger: 10, createdAt: "1766538000", envelopeXdr: b.envelope },
+    { status: "SUCCESS", txHash: c.hash, ledger: 11, createdAt: 1766538005, envelopeXdr: c.envelope },
+    { status: "SUCCESS", txHash: "x", ledger: 11, createdAt: 1766538005, envelopeXdr: "not-xdr" },
+  ];
+  const r = processTransactions(txs, { store: s, index: idx, passphrase: PASSPHRASES.pubnet });
+  assert.deepEqual(r, { scanned: 4, transferCalls: 2, payments: 1, parseErrors: 1 });
+  const row = s.get("SELECT * FROM agent_payments");
+  assert.equal(row.tx_hash, a.hash);
+  assert.equal(row.closed_at, "2025-12-24T01:00:00Z");
   s.close();
 });
 
-test("live indexer: pages through RPC, classifies, and saves its cursor", async () => {
-  const { runIndexer } = await import("../src/indexer.js");
-  const { Rpc } = await import("../src/rpc.js");
-  const { sponsoredTransferTx, transferEvent, kp, USDC_CONTRACT } = await import("../../../packages/decoder/test/fixtures.js");
+/** A tiny JSON-RPC server that behaves like Stellar RPC for the methods the indexer uses. */
+async function mockRpc(handler) {
   const { createServer } = await import("node:http");
-
-  const payer = kp();
-  const payee = kp().publicKey();
-  const { envelope, hash } = await sponsoredTransferTx({ payer, payee, amount: 1000000, facilitator: kp() });
-  const ev = transferEvent({ from: payer.publicKey(), to: payee, amount: 1000000, txHash: hash });
   const calls = [];
-
-  // A tiny JSON-RPC server that behaves like Stellar RPC for the methods the indexer uses.
-  const rpcServer = createServer((req, res) => {
+  const server = createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       const { id, method, params } = JSON.parse(body);
       calls.push({ method, params });
-      const reply = (result) => res.end(JSON.stringify({ jsonrpc: "2.0", id, result }));
-      if (method === "getLatestLedger") return reply({ sequence: 60000100 });
-      if (method === "getHealth") return reply({ status: "healthy", oldestLedger: 59900000, latestLedger: 60000100 });
-      if (method === "getEvents") {
-        const first = !params.pagination?.cursor;
-        return reply({ events: first ? [ev] : [], cursor: first ? "c1" : "c2", latestLedger: 60000100 });
+      const out = handler(method, params, calls);
+      if (out?.httpStatus) {
+        res.writeHead(out.httpStatus, out.headers ?? {}).end();
+        return;
       }
-      if (method === "getTransaction") return reply({ status: "SUCCESS", envelopeXdr: envelope });
-      res.end(JSON.stringify({ jsonrpc: "2.0", id, error: { message: "unknown" } }));
+      res.end(JSON.stringify({ jsonrpc: "2.0", id, result: out }));
     });
   });
-  await new Promise((r) => rpcServer.listen(0, "127.0.0.1", r));
-  const url = `http://127.0.0.1:${rpcServer.address().port}`;
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  return { url: `http://127.0.0.1:${server.address().port}`, calls, close: () => server.close() };
+}
+
+test("RPC client retries HTTP 429 and keeps to its rate limit", async () => {
+  const { Rpc } = await import("../src/rpc.js");
+  let n = 0;
+  const m = await mockRpc((method) => (method === "getLatestLedger" && n++ < 2 ? { httpStatus: 429, headers: { "retry-after": "0" } } : { sequence: 7 }));
+  const rpc = new Rpc(m.url, { rps: 50, baseDelayMs: 10 });
+  const t0 = Date.now();
+  assert.deepEqual(await rpc.getLatestLedger(), { sequence: 7 });
+  assert.equal(rpc.stats.retries, 2);
+  await Promise.all([rpc.getLatestLedger(), rpc.getLatestLedger(), rpc.getLatestLedger(), rpc.getLatestLedger(), rpc.getLatestLedger()]);
+  assert.ok(Date.now() - t0 >= 5 * 20 - 5, "7 calls at 50 per second take at least ~100 ms");
+  m.close();
+});
+
+test("RPC client does not retry JSON-RPC errors", async () => {
+  const { Rpc } = await import("../src/rpc.js");
+  const { createServer } = await import("node:http");
+  let hits = 0;
+  const server = createServer((req, res) => { hits++; req.resume(); req.on("end", () => res.end(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { message: "bad params" } }))); });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const rpc = new Rpc(`http://127.0.0.1:${server.address().port}`, { rps: 0 });
+  await assert.rejects(rpc.getHealth(), /bad params/);
+  assert.equal(hits, 1);
+  server.close();
+});
+
+test("live indexer: both loops page through RPC, classify, and only move cursors after storing", async () => {
+  const { runIndexer } = await import("../src/indexer.js");
+  const { Rpc } = await import("../src/rpc.js");
+  const { sponsoredTransferTx, channelEvent, kp, USDC_CONTRACT } = await import("../../../packages/decoder/test/fixtures.js");
+
+  const payer = kp();
+  const payee = kp().publicKey();
+  const { envelope, hash } = await sponsoredTransferTx({ payer, payee, amount: 1000000, facilitator: kp() });
+  const chEv = channelEvent({ kind: "open", channel: USDC_CONTRACT, txHash: "c".repeat(64), data: { from: payer.publicKey(), to: payee, token: USDC_CONTRACT, amount: 50000000n } });
+  let txFailOnce = true;
+
+  const m = await mockRpc((method, params) => {
+    if (method === "getLatestLedger") return { sequence: 66000720 };
+    if (method === "getHealth") return { status: "healthy", oldestLedger: 65900000, latestLedger: 66000720 };
+    if (method === "getTransactions") {
+      if (!params.pagination?.cursor) {
+        // The first page fails once: the indexer must retry it, not skip it.
+        if (txFailOnce) { txFailOnce = false; return { httpStatus: 503 }; }
+        return { transactions: [{ status: "SUCCESS", txHash: hash, ledger: 66000001, createdAt: 1766538000, envelopeXdr: envelope }], cursor: "t1", latestLedger: 66000720 };
+      }
+      return { transactions: [], cursor: "t2", latestLedger: 66000720 };
+    }
+    if (method === "getEvents") {
+      const first = !params.pagination?.cursor;
+      return { events: first ? [chEv] : [], cursor: first ? "e1" : "e2", latestLedger: 66000720 };
+    }
+  });
 
   const s = openDb(":memory:");
   const idx = indexRegistry(registry, "pubnet");
   const ac = new AbortController();
-  const config = { network: "pubnet", pollMs: 50, txConcurrency: 2, channelContracts: [] };
+  const config = { network: "pubnet", pollMs: 30, agentBackfillLedgers: 720, channelContracts: [] };
   const quiet = { info() {}, warn() {}, error() {} };
-  const run = runIndexer({ config, rpc: new Rpc(url), store: s, index: idx, log: quiet, signal: ac.signal });
-  for (let i = 0; i < 40 && s.get("SELECT COUNT(*) AS n FROM agent_payments").n === 0; i++) await new Promise((r) => setTimeout(r, 25));
-  await new Promise((r) => setTimeout(r, 120));
+  const run = runIndexer({ config, rpc: new Rpc(m.url, { rps: 0, baseDelayMs: 5, maxRetries: 0 }), store: s, index: idx, log: quiet, signal: ac.signal });
+  for (let i = 0; i < 80 && (s.get("SELECT COUNT(*) AS n FROM agent_payments").n === 0 || s.get("SELECT COUNT(*) AS n FROM channel_events").n === 0); i++) {
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  await new Promise((r) => setTimeout(r, 100));
   ac.abort();
   await run;
-  rpcServer.close();
+  m.close();
 
-  const firstEvents = calls.find((c) => c.method === "getEvents");
-  assert.equal(firstEvents.params.startLedger, 59900000, "starts at the oldest ledger the RPC keeps");
-  assert.ok(firstEvents.params.filters[0].contractIds.includes(USDC_CONTRACT));
-  assert.ok(calls.some((c) => c.method === "getEvents" && c.params.pagination?.cursor === "c1"), "continues from the saved cursor");
+  const firstTx = m.calls.find((c) => c.method === "getTransactions");
+  assert.equal(firstTx.params.startLedger, 66000000, "agent scan starts AGENT_BACKFILL_LEDGERS back");
+  const txStarts = m.calls.filter((c) => c.method === "getTransactions" && !c.params.pagination?.cursor);
+  assert.ok(txStarts.length >= 2, "the failed first page was retried from the same start");
+  assert.ok(m.calls.some((c) => c.method === "getTransactions" && c.params.pagination?.cursor === "t1"));
+  const firstEv = m.calls.find((c) => c.method === "getEvents");
+  assert.equal(firstEv.params.startLedger, 65900000, "event scan starts at the oldest ledger the RPC keeps");
+  assert.equal(firstEv.params.filters.length, 1, "no anchors: only the channel filter");
+  assert.equal(m.calls.filter((c) => c.method === "getTransaction").length, 0, "no per-transaction lookups");
+
   const row = s.get("SELECT * FROM agent_payments");
   assert.equal(row.payer, payer.publicKey());
   assert.equal(row.amount_decimal, "0.1");
-  assert.equal(row.protocol, "sponsored-unattributed");
-  assert.ok(["c1", "c2"].includes(s.getState("cursor")));
+  assert.equal(s.get("SELECT kind FROM channel_events").kind, "open");
+  assert.ok(["t1", "t2"].includes(s.getState("txCursor")));
+  assert.ok(["e1", "e2"].includes(s.getState("eventsCursor")));
   s.close();
 });

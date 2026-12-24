@@ -1,5 +1,5 @@
-import { Address, FeeBumpTransaction, Transaction, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
-import type { OpInfo, TxInfo } from "./types.js";
+import { Address, FeeBumpTransaction, Transaction, TransactionBuilder, scValToNative, xdr } from "@stellar/stellar-sdk";
+import type { OpInfo, TokenEvent, TxInfo } from "./types.js";
 
 function memoText(tx: Transaction): string | undefined {
   const m = tx.memo;
@@ -27,6 +27,22 @@ export function authAddresses(auth: xdr.SorobanAuthorizationEntry[] | undefined)
   return out;
 }
 
+/** Decode SEP-41 transfer(from: Address, to: Address | MuxedAddress, amount: i128) arguments. */
+function transferArgs(args: xdr.ScVal[]): OpInfo["transferArgs"] {
+  if (args.length !== 3) return undefined;
+  const [from, to, amount] = args;
+  if (from.type !== "scvAddress" || to.type !== "scvAddress" || amount.type !== "scvI128") return undefined;
+  try {
+    return {
+      from: Address.fromScAddress(from.address).toString(),
+      to: Address.fromScAddress(to.address).toString(),
+      amount: BigInt(scValToNative(amount)),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 function inspectOp(op: Transaction["operations"][number]): OpInfo {
   const info: OpInfo = { type: op.type, source: op.source };
   if (op.type === "invokeHostFunction") {
@@ -34,6 +50,7 @@ function inspectOp(op: Transaction["operations"][number]): OpInfo {
     if (fn.type === "hostFunctionTypeInvokeContract") {
       info.contractId = Address.fromScAddress(fn.invokeContract.contractAddress).toString();
       info.functionName = fn.invokeContract.functionName.toString();
+      if (info.functionName === "transfer") info.transferArgs = transferArgs(fn.invokeContract.args);
     }
     info.authAddresses = authAddresses(op.auth);
   }
@@ -65,5 +82,28 @@ export function inspectEnvelope(envelopeXdr: string, networkPassphrase: string, 
     feeBump: false,
     memo: memoText(tx),
     operations: tx.operations.map(inspectOp),
+  };
+}
+
+/**
+ * Build a transfer record straight from a transaction, without fetching its events.
+ * Used when scanning every transaction with RPC getTransactions: if the transaction is a
+ * single SEP-41 transfer call, this returns it in the same shape as decodeTokenEvent.
+ * Only call it for transactions whose status is SUCCESS.
+ */
+export function transferFromTx(tx: TxInfo, meta: { ledger: number; closedAt: string }): TokenEvent | null {
+  if (tx.operations.length !== 1) return null;
+  const op = tx.operations[0];
+  if (op.type !== "invokeHostFunction" || op.functionName !== "transfer" || !op.contractId || !op.transferArgs) return null;
+  return {
+    kind: "transfer",
+    contractId: op.contractId,
+    from: op.transferArgs.from,
+    to: op.transferArgs.to,
+    amount: op.transferArgs.amount,
+    txHash: tx.txHash,
+    ledger: meta.ledger,
+    closedAt: meta.closedAt,
+    eventId: `${tx.txHash}:0`,
   };
 }

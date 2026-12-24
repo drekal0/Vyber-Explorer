@@ -1,6 +1,6 @@
 export * from "./types.js";
 export { decodeTokenEvent, decodeChannelEvent } from "./events.js";
-export { inspectEnvelope } from "./tx.js";
+export { inspectEnvelope, transferFromTx, authAddresses } from "./tx.js";
 export { classifyAgentPayment, classifyCorridorFlow, isSponsoredTransfer, formatAmount } from "./classify.js";
 export type { ClassifyOptions } from "./classify.js";
 export {

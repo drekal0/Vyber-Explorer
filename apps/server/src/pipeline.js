@@ -4,70 +4,63 @@ import {
   decodeChannelEvent,
   decodeTokenEvent,
   inspectEnvelope,
+  transferFromTx,
 } from "vyber-decoder";
 
-/** Run fn over items with at most `limit` running at once. */
-async function mapLimit(items, limit, fn) {
-  const out = new Array(items.length);
-  let i = 0;
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (i < items.length) {
-      const k = i++;
-      out[k] = await fn(items[k], k);
-    }
-  });
-  await Promise.all(workers);
-  return out;
+/** RPC getTransactions gives createdAt as unix seconds (number or string). */
+export function toIso(createdAt) {
+  const n = Number(createdAt);
+  const d = Number.isFinite(n) ? new Date(n * 1000) : new Date(createdAt);
+  return d.toISOString().replace(/\.\d+Z$/, "Z");
 }
 
 /**
- * Classify one page of RPC events and store the results.
- * `getEnvelope(txHash)` returns the transaction envelope XDR (base64), or null if unavailable.
- * Returns counts of what was stored.
+ * Agent payments: classify one page of RPC getTransactions results and store them.
+ * No extra RPC calls: everything comes from each transaction's envelope.
  */
-export async function processEvents(events, { store, index, passphrase, getEnvelope, concurrency = 8 }) {
+export function processTransactions(transactions, { store, index, passphrase }) {
+  const counts = { scanned: 0, transferCalls: 0, payments: 0, parseErrors: 0 };
   const payments = [];
+  for (const t of transactions) {
+    counts.scanned++;
+    if (t.status !== "SUCCESS") continue;
+    let tx;
+    try {
+      tx = inspectEnvelope(t.envelopeXdr, passphrase, t.txHash);
+    } catch {
+      counts.parseErrors++;
+      continue;
+    }
+    const transfer = transferFromTx(tx, { ledger: t.ledger, closedAt: toIso(t.createdAt) });
+    if (!transfer) continue;
+    counts.transferCalls++;
+    const p = classifyAgentPayment(transfer, tx, index);
+    if (p) payments.push(p);
+  }
+  store.tx(() => {
+    for (const p of payments) store.addPayment(p);
+  });
+  counts.payments = payments.length;
+  return counts;
+}
+
+/** Corridors and MPP channels: classify one page of RPC getEvents results and store them. */
+export function processEvents(events, { store, index }) {
   const flows = [];
   const channels = [];
-  const transfersNeedingTx = [];
-
   for (const ev of events) {
     const token = decodeTokenEvent(ev);
     if (token) {
       const flow = classifyCorridorFlow(token, index);
       if (flow) flows.push(flow);
-      if (token.kind === "transfer" && index.assetByContract.has(token.contractId)) transfersNeedingTx.push(token);
       continue;
     }
     const ch = decodeChannelEvent(ev);
     if (ch) channels.push(ch);
   }
-
-  // One getTransaction per distinct hash.
-  const hashes = [...new Set(transfersNeedingTx.map((t) => t.txHash))];
-  const txByHash = new Map();
-  let txErrors = 0;
-  await mapLimit(hashes, concurrency, async (hash) => {
-    try {
-      const envelope = await getEnvelope(hash);
-      if (envelope) txByHash.set(hash, inspectEnvelope(envelope, passphrase, hash));
-    } catch {
-      txErrors++;
-    }
-  });
-
-  for (const t of transfersNeedingTx) {
-    const tx = txByHash.get(t.txHash);
-    if (!tx) continue;
-    const p = classifyAgentPayment(t, tx, index);
-    if (p) payments.push(p);
-  }
-
   store.tx(() => {
-    for (const p of payments) store.addPayment(p);
     for (const f of flows) store.addFlow(f);
     for (const c of channels) store.addChannelEvent(c);
   });
-
-  return { events: events.length, payments: payments.length, flows: flows.length, channels: channels.length, txErrors };
+  return { events: events.length, flows: flows.length, channels: channels.length };
 }

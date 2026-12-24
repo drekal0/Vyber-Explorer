@@ -56,6 +56,8 @@ export interface OpInfo {
   functionName?: string;
   /** For invokeHostFunction: addresses that signed Soroban auth entries. */
   authAddresses?: string[];
+  /** For a SEP-41 `transfer(from, to, amount)` call: its decoded arguments. */
+  transferArgs?: { from: string; to: string; amount: bigint };
 }
 
 export type AgentProtocol = "x402" | "mpp-charge" | "sponsored-unattributed";

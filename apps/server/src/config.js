@@ -21,8 +21,10 @@ export function loadConfig(env = process.env) {
     pollMs: Number(env.POLL_MS ?? 6000),
     /** Ledger to start from on first run. Default: as far back as the RPC keeps events. */
     startLedger: env.START_LEDGER ? Number(env.START_LEDGER) : undefined,
-    /** Concurrent getTransaction calls when classifying transfers. */
-    txConcurrency: Number(env.TX_CONCURRENCY ?? 8),
+    /** How far back to scan transactions for agent payments on first run (720 ledgers is about one hour). */
+    agentBackfillLedgers: Number(env.AGENT_BACKFILL_LEDGERS ?? 720),
+    /** RPC calls per second, shared by both loops. Public endpoints rate-limit; raise this on a dedicated RPC. */
+    rpcRps: Number(env.RPC_RPS ?? 3),
     /** Comma-separated channel contract ids. Empty: watch channel events from any contract. */
     channelContracts: (env.CHANNEL_CONTRACTS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
     registryPath,

@@ -10,7 +10,7 @@ import {
   sponsoredTransferTx,
   transferEvent,
 } from "../../../packages/decoder/test/fixtures.js";
-import { processEvents } from "./pipeline.js";
+import { processEvents, processTransactions } from "./pipeline.js";
 
 const PASSPHRASE = PASSPHRASES.pubnet;
 
@@ -73,7 +73,7 @@ export async function seedDemo(store, baseRegistry, { days = 21, log = console }
     { name: "translate-yoruba", price: 300000 },
   ].map((a) => ({ ...a, account: Keypair.random().publicKey() }));
 
-  const envelopes = new Map();
+  const txs = [];
   let corridorUsers_;
   const events = [];
   const now = Date.now();
@@ -95,17 +95,16 @@ export async function seedDemo(store, baseRegistry, { days = 21, log = console }
       const facilitator = r < 0.6 ? keys.x402Facilitator : r < 0.9 ? keys.mppFeePayer : keys.unknownFacilitator;
       const amount = Math.round(api.price * (0.8 + rand() * 0.4));
       const { envelope, hash } = await sponsoredTransferTx({ payer, payee: api.account, amount, facilitator, contractId: contractOf(asset) });
-      envelopes.set(hash, envelope);
       const t = at(d);
-      events.push(transferEvent({ from: payer.publicKey(), to: api.account, amount, txHash: hash, contractId: contractOf(asset), asset: assetStr(asset), ...t }));
+      txs.push({ status: "SUCCESS", txHash: hash, ledger: t.ledger, closedAt: t.closedAt, envelopeXdr: envelope });
     }
 
     // Ordinary self-paid transfers: the decoder must ignore these.
     for (let i = 0; i < 10; i++) {
       const payer = pick(agents);
       const { envelope, hash } = selfPaidTransferTx({ payer, payee: Keypair.random().publicKey(), amount: 50000000, contractId: contractOf("USDC") });
-      envelopes.set(hash, envelope);
-      events.push(transferEvent({ from: payer.publicKey(), to: Keypair.random().publicKey(), amount: 50000000, txHash: hash, contractId: contractOf("USDC"), asset: assetStr("USDC"), ...at(d) }));
+      const t = at(d);
+      txs.push({ status: "SUCCESS", txHash: hash, ledger: t.ledger, closedAt: t.closedAt, envelopeXdr: envelope });
     }
 
     // Corridor flows through the demo anchors.
@@ -148,12 +147,18 @@ export async function seedDemo(store, baseRegistry, { days = 21, log = console }
   }
 
   // Ledger order and time order must agree: hand out the generated times in ledger order.
-  events.sort((a, b) => a.ledger - b.ledger);
-  const times = events.map((e) => e.ledgerClosedAt).sort();
-  events.forEach((e, i) => { e.ledgerClosedAt = times[i]; });
-  const counts = await processEvents(events, {
-    store, index, passphrase: PASSPHRASE, getEnvelope: async (h) => envelopes.get(h) ?? null,
+  const all = [...events.map((e) => ({ e, ledger: e.ledger, closedAt: e.ledgerClosedAt })), ...txs.map((t) => ({ t, ledger: t.ledger, closedAt: t.closedAt }))];
+  all.sort((a, b) => a.ledger - b.ledger);
+  const times = all.map((x) => x.closedAt).sort();
+  all.forEach((x, i) => {
+    if (x.e) x.e.ledgerClosedAt = times[i];
+    else x.t.createdAt = String(Math.floor(Date.parse(times[i]) / 1000));
   });
+  events.sort((a, b) => a.ledger - b.ledger);
+  txs.sort((a, b) => a.ledger - b.ledger);
+  const ev = processEvents(events, { store, index });
+  const tx = processTransactions(txs, { store, index, passphrase: PASSPHRASE });
+  const counts = { events: events.length + txs.length, payments: tx.payments, channels: ev.channels, flows: ev.flows };
   store.setState("latestLedger", ledger);
   store.setState("updatedAt", new Date().toISOString());
   log.info(`[demo] generated ${counts.events} events -> ${counts.payments} agent payments, ${counts.channels} channel events, ${counts.flows} corridor flows`);

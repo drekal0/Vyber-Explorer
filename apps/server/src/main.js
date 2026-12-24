@@ -25,4 +25,5 @@ for (const s of ["SIGINT", "SIGTERM"]) {
   });
 }
 
-await runIndexer({ config, rpc: new Rpc(config.rpcUrl), store, index, signal: ac.signal });
+const rpc = new Rpc(config.rpcUrl, { rps: config.rpcRps });
+await runIndexer({ config, rpc, store, index, signal: ac.signal });

@@ -18,7 +18,7 @@ npm install
 npm start
 ```
 
-Optional: `RPC_URL=<your Stellar RPC> npm start`. No secrets or keys are needed.
+Optional: `RPC_URL=<your Stellar RPC> RPC_RPS=10 npm start`. No secrets or keys are needed. The public RPC rate-limits, so the default is 3 calls per second.
 
 ## Test
 
@@ -26,7 +26,7 @@ Optional: `RPC_URL=<your Stellar RPC> npm start`. No secrets or keys are needed.
 npm test
 ```
 
-Expected: 15 decoder tests and 11 server tests pass.
+Expected: 17 decoder tests and 13 server tests pass.
 
 ## Layout
 

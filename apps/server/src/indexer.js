@@ -1,29 +1,53 @@
-import { nativeToScVal } from "@stellar/stellar-sdk";
+import { Address, nativeToScVal } from "@stellar/stellar-sdk";
 import { PASSPHRASES, expandAnchorsFromToml, indexRegistry, resolveRegistry } from "vyber-decoder";
-import { processEvents } from "./pipeline.js";
+import { processEvents, processTransactions } from "./pipeline.js";
 
 const CHANNEL_TOPICS = ["open", "close", "withdraw", "refund"];
 const sym = (s) => nativeToScVal(s, { type: "symbol" }).toXDR("base64");
+const addr = (a) => nativeToScVal(new Address(a), { type: "address" }).toXDR("base64");
+
+// Stellar RPC limits per getEvents request.
+const MAX_FILTERS = 5;
+const MAX_CONTRACTS = 5;
+const MAX_TOPIC_PATTERNS = 5;
 
 /**
- * Build getEvents filters. RPC allows at most 5 filters with up to 5 contract ids each.
- * Token contracts: all topics (transfer, mint, burn, clawback).
- * Channels: events whose first topic is open/close/withdraw/refund, from the listed
- * channel contracts or from any contract when none are listed.
+ * getEvents filters for the corridor and channel modules.
+ *
+ * Agent payments do not use getEvents at all (see runTxLoop), so we only ask for:
+ * - stablecoin transfers to or from a registry anchor account (topic filters on the address,
+ *   so ordinary USDC traffic is never downloaded);
+ * - mints and burns of anchors' local-currency tokens;
+ * - MPP channel open/close/withdraw/refund events.
+ * Returns { filters, dropped } where dropped lists anchor accounts that did not fit.
  */
-export function buildFilters(tokenContracts, channelContracts = []) {
+export function buildEventFilters(index, channelContracts = []) {
+  const assets = [...index.assetByContract.entries()];
+  const stable = assets.filter(([, a]) => a.kind === "stablecoin").map(([c]) => c).slice(0, MAX_CONTRACTS);
+  const local = assets.filter(([, a]) => a.kind === "local-currency").map(([c]) => c);
+  const accounts = [...index.anchorByAccount.keys()];
+
   const filters = [];
-  for (let i = 0; i < tokenContracts.length; i += 5) {
-    filters.push({ type: "contract", contractIds: tokenContracts.slice(i, i + 5), topics: [["**"]] });
-  }
   const channelFilter = { type: "contract", topics: CHANNEL_TOPICS.map((t) => [sym(t), "**"]) };
-  if (channelContracts.length) channelFilter.contractIds = channelContracts.slice(0, 5);
-  // A single filter's topics list is OR-ed, so one filter covers all four channel kinds.
-  filters.push(channelFilter);
-  if (filters.length > 5) {
-    throw new Error(`Too many filters (${filters.length}). RPC allows 5: keep the registry to 20 token contracts or fewer.`);
+  if (channelContracts.length) channelFilter.contractIds = channelContracts.slice(0, MAX_CONTRACTS);
+
+  const localFilters = [];
+  for (let i = 0; i < local.length; i += MAX_CONTRACTS) {
+    localFilters.push({ type: "contract", contractIds: local.slice(i, i + MAX_CONTRACTS), topics: [[sym("mint"), "**"], [sym("burn"), "**"]] });
   }
-  return filters;
+
+  // Each anchor account needs two patterns: as receiver (off-ramp) and as sender (on-ramp).
+  const perFilter = Math.floor(MAX_TOPIC_PATTERNS / 2);
+  const slots = MAX_FILTERS - 1 - localFilters.length;
+  const fit = Math.max(0, slots) * perFilter;
+  const used = accounts.slice(0, fit);
+  for (let i = 0; i < used.length && stable.length; i += perFilter) {
+    const topics = used.slice(i, i + perFilter).flatMap((a) => [[sym("transfer"), "*", addr(a), "**"], [sym("transfer"), addr(a), "**"]]);
+    filters.push({ type: "contract", contractIds: stable, topics });
+  }
+  filters.push(...localFilters.slice(0, MAX_FILTERS - 1));
+  filters.push(channelFilter);
+  return { filters, dropped: accounts.slice(fit) };
 }
 
 export async function prepareRegistry(config, log = console) {
@@ -33,48 +57,92 @@ export async function prepareRegistry(config, log = console) {
   return { resolved, index: indexRegistry(resolved, config.network) };
 }
 
-/** Poll RPC forever, storing agent payments, channel events and corridor flows. */
-export async function runIndexer({ config, rpc, store, index, log = console, signal }) {
+async function startLedgerFor(rpc, wantedBack, explicit) {
+  const latest = await rpc.getLatestLedger();
+  const health = await rpc.getHealth().catch(() => null);
+  const oldest = health?.oldestLedger ?? latest.sequence - 17280;
+  const wanted = explicit ?? latest.sequence - wantedBack;
+  return { start: Math.max(wanted, oldest), latest: latest.sequence, oldest };
+}
+
+/**
+ * Agent payments: walk every transaction with getTransactions and decode envelopes locally.
+ * One call covers up to 200 transactions, so live tailing needs about one call per ledger
+ * and there is no per-transaction lookup. The cursor only moves after a page is stored.
+ */
+export async function runTxLoop({ config, rpc, store, index, log, signal }) {
   const passphrase = PASSPHRASES[config.network];
-  const tokenContracts = [...index.assetByContract.keys()];
-  const filters = buildFilters(tokenContracts, config.channelContracts);
-
-  const getEnvelope = async (hash) => {
-    const r = await rpc.getTransaction(hash);
-    return r.status === "SUCCESS" ? r.envelopeXdr : null;
-  };
-
-  let cursor = store.getState("cursor");
+  let cursor = store.getState("txCursor");
   let startLedger;
   if (!cursor) {
-    const latest = await rpc.getLatestLedger();
-    const health = await rpc.getHealth().catch(() => null);
-    const oldest = health?.oldestLedger ?? latest.sequence - 17280;
-    startLedger = Math.max(config.startLedger ?? oldest, oldest);
-    log.info(`[indexer] first run: starting at ledger ${startLedger} (latest ${latest.sequence})`);
+    const s = await startLedgerFor(rpc, config.agentBackfillLedgers, config.startLedger);
+    startLedger = s.start;
+    log.info(`[agents] first run: scanning transactions from ledger ${startLedger} (latest ${s.latest}, ${s.latest - startLedger} ledgers to catch up)`);
   }
+  let totals = { scanned: 0, transferCalls: 0, payments: 0 };
+  let lastLog = Date.now();
 
   while (!signal?.aborted) {
     try {
-      const page = await rpc.getEvents(cursor ? { cursor, filters } : { startLedger, filters });
-      const counts = await processEvents(page.events ?? [], { store, index, passphrase, getEnvelope, concurrency: config.txConcurrency });
+      const page = await rpc.getTransactions(cursor ? { cursor } : { startLedger });
+      const txs = page.transactions ?? [];
+      const c = processTransactions(txs, { store, index, passphrase });
       if (page.cursor) {
         cursor = page.cursor;
-        store.setState("cursor", cursor);
+        store.setState("txCursor", cursor);
       }
+      const lastLedger = txs.length ? txs[txs.length - 1].ledger : undefined;
+      if (lastLedger) store.setState("txLedger", lastLedger);
       if (page.latestLedger) store.setState("latestLedger", page.latestLedger);
       store.setState("updatedAt", new Date().toISOString());
-      if (counts.events) {
-        log.info(`[indexer] ${counts.events} events -> ${counts.payments} agent payments, ${counts.channels} channel events, ${counts.flows} corridor flows` +
-          (counts.txErrors ? ` (${counts.txErrors} tx lookups failed)` : ""));
+      for (const k of Object.keys(totals)) totals[k] += c[k];
+      if (Date.now() - lastLog > 30000 || c.payments) {
+        const behind = page.latestLedger && lastLedger ? `, ${page.latestLedger - lastLedger} ledgers behind` : "";
+        log.info(`[agents] ledger ${lastLedger ?? "?"}${behind}: ${totals.scanned} txs scanned, ${totals.transferCalls} token transfer calls, ${totals.payments} agent payments`);
+        totals = { scanned: 0, transferCalls: 0, payments: 0 };
+        lastLog = Date.now();
       }
-      // A full page means more history to catch up on; otherwise wait for new ledgers.
-      if ((page.events?.length ?? 0) < 1000) await sleep(config.pollMs, signal);
+      if (txs.length < 200) await sleep(config.pollMs, signal);
     } catch (e) {
-      log.error(`[indexer] ${e.message}`);
+      log.error(`[agents] ${e.message} (will retry this page)`);
       await sleep(config.pollMs * 2, signal);
     }
   }
+}
+
+/** Corridors and channels: getEvents with narrow filters. The cursor only moves after a page is stored. */
+export async function runEventsLoop({ config, rpc, store, index, log, signal }) {
+  const { filters, dropped } = buildEventFilters(index, config.channelContracts);
+  if (dropped.length) log.warn(`[corridors] ${dropped.length} anchor accounts did not fit in one RPC request and are not tracked yet`);
+  log.info(`[corridors] watching ${index.anchorByAccount.size - dropped.length} anchor accounts and MPP channel events (${filters.length} filters)`);
+  let cursor = store.getState("eventsCursor");
+  let startLedger;
+  if (!cursor) {
+    const s = await startLedgerFor(rpc, Number.MAX_SAFE_INTEGER, config.startLedger);
+    startLedger = s.start;
+    log.info(`[corridors] first run: reading events from ledger ${startLedger}`);
+  }
+  while (!signal?.aborted) {
+    try {
+      const page = await rpc.getEvents(cursor ? { cursor, filters } : { startLedger, filters });
+      const c = processEvents(page.events ?? [], { store, index });
+      if (page.cursor) {
+        cursor = page.cursor;
+        store.setState("eventsCursor", cursor);
+      }
+      if (c.flows || c.channels) log.info(`[corridors] ${c.events} events -> ${c.flows} corridor flows, ${c.channels} channel events`);
+      if ((page.events?.length ?? 0) < 1000) await sleep(config.pollMs, signal);
+    } catch (e) {
+      log.error(`[corridors] ${e.message} (will retry this page)`);
+      await sleep(config.pollMs * 2, signal);
+    }
+  }
+}
+
+/** Run both loops until stopped. */
+export async function runIndexer(opts) {
+  const log = opts.log ?? console;
+  await Promise.all([runTxLoop({ ...opts, log }), runEventsLoop({ ...opts, log })]);
 }
 
 function sleep(ms, signal) {

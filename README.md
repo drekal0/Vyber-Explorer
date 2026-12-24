@@ -50,11 +50,12 @@ All optional, set as environment variables:
 |---|---|---|
 | `NETWORK` | `pubnet` | `pubnet` or `testnet` |
 | `RPC_URL` | `https://mainnet.sorobanrpc.com` (pubnet), `https://soroban-testnet.stellar.org` (testnet) | Any Stellar RPC. Providers: https://developers.stellar.org/docs/data/apis/rpc/providers |
-| `START_LEDGER` | oldest ledger the RPC keeps | Where to start on the first run |
+| `START_LEDGER` | see the next two rows | Where both loops start on the first run |
+| `AGENT_BACKFILL_LEDGERS` | `720` (about 1 hour) | How far back the agent-payment scan starts on the first run |
+| `RPC_RPS` | `3` | RPC calls per second. Public endpoints rate-limit hard; raise this on a dedicated RPC |
 | `DB_PATH` | `./data/vyber-<network>.db` | SQLite file |
 | `PORT` / `HOST` | `8787` / `127.0.0.1` | Where the API and dashboard listen |
 | `POLL_MS` | `6000` | Wait between polls once caught up |
-| `TX_CONCURRENCY` | `8` | Parallel `getTransaction` calls |
 | `CHANNEL_CONTRACTS` | empty (any contract) | Comma-separated MPP channel contract ids to watch |
 | `REGISTRY_PATH` | the decoder's `registry/registry.json` | Your own registry file |
 
@@ -86,14 +87,22 @@ Anchor accounts and local-currency assets are read from each anchor's own `stell
 
 ### Pipeline
 
+Two loops share one rate-limited RPC client. Each loop saves its cursor only after a page is stored, so a failed request is retried rather than skipped.
+
 ```
-Stellar RPC getEvents ──> decodeTokenEvent ──┬─> classifyCorridorFlow ──────────────┐
-  (registry stablecoins,                     └─> getTransaction ─> inspectEnvelope   │
-   local currencies,                               └─> classifyAgentPayment ─────────┤
-   channel events)        decodeChannelEvent ────────────────────────────────────────┤
-                                                                                     v
-                                                         SQLite ─> free JSON API, CSV/JSON datasets ─> dashboard
+Agent payments   RPC getTransactions (every tx, 200 per call)
+                   -> inspectEnvelope -> transferFromTx -> classifyAgentPayment -> SQLite
+                   No per-transaction lookups: one call covers up to 200 transactions.
+
+Corridors and    RPC getEvents, filtered to: stablecoin transfers to/from registry anchor accounts,
+MPP channels       anchors' local-currency mints and burns, and channel events
+                   -> decodeTokenEvent / decodeChannelEvent -> classifyCorridorFlow -> SQLite
+                   Ordinary stablecoin traffic is never downloaded.
+
+SQLite -> free JSON API and CSV/JSON datasets -> dashboard
 ```
+
+The RPC client keeps to `RPC_RPS` calls per second and retries HTTP 429, 5xx and network errors with exponential backoff, honouring `Retry-After`.
 
 ## The registry
 
@@ -109,15 +118,16 @@ The registry only accepts entries with a public source. See [CONTRIBUTING.md](CO
 
 Being upfront, as the hackathon asks:
 
-**Working and tested (26 tests):**
+**Working and tested (30 tests):**
 - The decoder, tested on real signed Stellar transactions built with `@stellar/stellar-sdk` 17.4.0: sponsored transfers, fee bumps, V2 auth, self-paid transfers (correctly ignored), muxed transfer values, channel events, corridor flows, and `stellar.toml` parsing.
-- The live indexer loop, tested end to end against a mock Stellar RPC: start ledger, cursor paging, transaction lookups, classification and storage.
+- Both live indexer loops, tested end to end against a mock Stellar RPC: start ledgers, cursor paging, retrying a failed page instead of skipping it, classification and storage.
+- The rate-limited RPC client: 429 retries with `Retry-After`, no retries on JSON-RPC errors, and the calls-per-second limit.
 - The API, datasets and dashboard, tested against demo data.
 
 **Not yet done:**
 - **Not yet run against live mainnet RPC.** The build environment could not reach Stellar RPC hosts. The RPC calls follow the documented `getEvents` and `getTransaction` APIs, but the first live run may need adjustments.
 - **The facilitator and anchor lists are empty.** Real accounts need verifying from public sources before they go in. Until then, live agent payments show as unattributed and corridor charts stay empty.
-- **History is limited** to what the RPC keeps (often about 7 days). Longer history needs a data lake source such as Galexie or a hosted dataset.
+- **History is limited.** Corridors and channels go back as far as the RPC keeps events (often about 7 days). The agent scan reads every transaction, so it starts one hour back by default; set `AGENT_BACKFILL_LEDGERS` higher on a dedicated RPC. Longer history needs a data lake source such as Galexie.
 - Demo mode data is generated, not real activity, and is labelled that way everywhere.
 
 ## Built with
