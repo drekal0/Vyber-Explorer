@@ -21,7 +21,7 @@ It is a public good: open source (MIT), free to use, no API keys, and built so o
 
 ## How to run
 
-Requires **Node.js 22.13 or later** (uses the built-in `node:sqlite`).
+Requires **Node.js 22.13 or later** (uses the built-in `node:sqlite`, and Stellar SDK 17 needs Node 22). With nvm, run `nvm install 22 && nvm use 22` first. The repo includes an `.nvmrc`.
 
 ```bash
 npm install

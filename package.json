@@ -5,12 +5,20 @@
   "description": "Open-source explorer for x402 and MPP agent payments on Stellar",
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=22.13.0" },
-  "workspaces": ["packages/decoder", "apps/server"],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "workspaces": [
+    "packages/decoder",
+    "apps/server"
+  ],
   "scripts": {
     "build": "npm run build -w vyber-decoder",
-    "test": "npm run build && npm test -w vyber-decoder && npm test -w vyber-server",
-    "demo": "npm run build --silent && node --disable-warning=ExperimentalWarning apps/server/src/demo.js",
-    "start": "npm run build --silent && node --disable-warning=ExperimentalWarning apps/server/src/main.js"
+    "test": "node scripts/check-node.js && npm run build && npm test -w vyber-decoder && npm test -w vyber-server",
+    "demo": "node scripts/check-node.js && npm run build --silent && node --disable-warning=ExperimentalWarning apps/server/src/demo.js",
+    "start": "node scripts/check-node.js && npm run build --silent && node --disable-warning=ExperimentalWarning apps/server/src/main.js"
+  },
+  "overrides": {
+    "axios": "^1.23.0"
   }
 }
