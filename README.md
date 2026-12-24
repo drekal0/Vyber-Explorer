@@ -121,7 +121,7 @@ The RPC client keeps to `RPC_RPS` calls per second and retries HTTP 429, 5xx and
 
 - **Assets**: USDC, EURC, USDT0, MGUSD and USDGLO, with issuers taken from the [Stellar Ecosystem DB](https://github.com/lumenloop/stellar-ecosystem-db). Contract ids are computed from code and issuer.
 - **Facilitators**: x402 facilitators and MPP fee payers, by account. **Empty at launch**: see below.
-- **Anchors**: SeevCash (Ghana) and Link's NGNC (Nigeria), with accounts taken from their own `stellar.toml` files.
+- **Anchors**: SeevCash (Ghana, accounts not yet created on mainnet as of Dec 24, 2026) and Link's NGNC (Nigeria), with accounts taken from their own `stellar.toml` files.
 
 The registry only accepts entries with a public source. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -136,9 +136,9 @@ Being upfront, as the hackathon asks:
 - The API, datasets and dashboard, tested against demo data.
 
 **Not yet done:**
-- **Only partly run against live mainnet.** A first live run on Dec 24 confirmed the RPC connection and `getEvents` paging. It also showed that per-transaction lookups were too heavy for the public RPC (HTTP 429), which led to the `getTransactions` design above. The new agent scan has since run on mainnet without rate-limit errors and found its first sponsored transfer. The corridor and channel loop has not completed a live run yet.
+- **Only partly run against live mainnet.** A first live run on Dec 24 confirmed the RPC connection and `getEvents` paging. It also showed that per-transaction lookups were too heavy for the public RPC (HTTP 429), which led to the `getTransactions` design above. The new agent scan has since run on mainnet without rate-limit errors and found its first sponsored transfer. The corridor and channel loop reads mainnet history correctly but had not finished its first full week when this was written.
 - **The facilitator list is empty.** Real accounts need verifying from public sources before they go in. Until then, the live agent-payment count stays at zero and matching transfers appear only in the unattributed table.
-- **Two anchors so far.** Corridor numbers cover SeevCash and NGNC only, not all African flows on Stellar.
+- **African corridor data is close to empty.** Checked on Dec 24, 2026: the two mainnet accounts SeevCash lists in its `stellar.toml` did not exist on Horizon, and the latest payments on Link's NGNC accounts were tiny amounts (under 0.001 of a token). The module works, but there is little real activity to show from these two anchors. Run `npm run check-anchors` to repeat the check.
 - **History is limited.** Corridors and channels go back as far as the RPC keeps events (often about 7 days). The agent scan reads every transaction, so it starts one hour back by default; set `AGENT_BACKFILL_LEDGERS` higher on a dedicated RPC. Longer history needs a data lake source such as Galexie.
 - Demo mode data is generated, not real activity, and is labelled that way everywhere.
 
