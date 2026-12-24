@@ -91,6 +91,8 @@ test("common beginner errors are explained, unknown ones are not guessed", () =>
     "$ stellar contract invoke\nerror: contract not found": /contract was not found/,
     "error: linker `cc` not found": /C build tool/,
     "error: could not find `Cargo.toml` in `/home/x`": /wrong folder/,
+    "error: `cargo metadata` exited with an error: error: could not find `Cargo.toml` in `/home/x` or any parent directory": /wrong folder/,
+    "Uploading contract WASM\nerror: reading file target/wasm32v1-none/release/counter.wasm: No such file or directory (os error 2)": /built contract file/,
     "HostError: Error(Contract, #1)": /number 1/,
     "HostError: Error(WasmVm, MissingValue)": /no function/,
     "error: Account not found: GABC": /does not exist/,
