@@ -53,3 +53,6 @@ tr.stuck td { background: var(--stuck-bg); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; margin: 8px 0; max-height: 170px; overflow: auto; }
 td button { min-height: 36px; padding: 4px 12px; font-size: 14px; margin-top: 8px; }
 @media (max-width: 600px) { main { padding: 20px 16px 48px; } h1 { font-size: 25px; } }
+.setup { margin: 18px 0; padding: 14px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.setup summary { font-weight: 600; cursor: pointer; }
+.setup[open] summary { margin-bottom: 12px; }

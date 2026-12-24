@@ -2,7 +2,12 @@
 <body data-page="join"><main class="narrow"><a class="brand" href="/">Vyber Live</a><div class="banner" id="demo" hidden>Demo workshop. The attendees are invented and nothing here is tracked on Stellar.</div>
 <p class="error" id="fatal" role="alert" hidden></p>
 <section id="signup" hidden><h1 class="title"></h1>
-<p>First, create a testnet account in your terminal, then show its address:</p>
+<details class="setup"><summary>First time? Install the tools</summary>
+<p>On Mac, Linux or WSL, run these, then open a new terminal:</p>
+<div class="cmd"><code>curl https://sh.rustup.rs -sSf | sh</code></div><div class="cmd"><code>rustup target add wasm32v1-none</code></div><div class="cmd"><code>curl -fsSL https://github.com/stellar/stellar-cli/raw/main/install.sh | sh</code></div>
+<p>On Ubuntu or WSL you also need a C build tool:</p><div class="cmd"><code>sudo apt update &amp;&amp; sudo apt install -y build-essential</code></div>
+<p>Check that it worked. This should print a version number:</p><div class="cmd"><code>stellar --version</code></div></details>
+<p>Create a testnet account in your terminal, then show its address:</p>
 <div class="cmd"><code>stellar keys generate alice --network testnet --fund</code></div><div class="cmd"><code>stellar keys address alice</code></div>
 <form id="joinForm"><label for="name">Your name</label><input id="name" maxlength="40" required autocomplete="off">
 <label for="address">Your address (starts with G)</label><input id="address" required autocomplete="off" spellcheck="false">

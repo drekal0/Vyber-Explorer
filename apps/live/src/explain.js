@@ -14,11 +14,14 @@ const CHAIN = {
   txInsufficientFee: ["The network was busy and the fee was too low", "Run the command again with --inclusion-fee 10000."],
 };
 
+/** "Command not found" as worded by bash, zsh, Ubuntu, cmd and PowerShell. */
+const missing = (names) => new RegExp(`command not found:\\s*(${names})\\b|(^|[\\s'"\`])(${names})['"\`]?\\s*:?\\s[^\\n]*(command not found|not found|not recognized)|\\b(${names}): (command )?not found`, "im");
+
 const MESSAGES = [
   [/can't find crate for `?(core|std)`?|target may not be installed|wasm32v1-none.*not installed/i, "Rust cannot build for Stellar yet", "Install the build target: rustup target add wasm32v1-none"],
   [/(linker `?(cc|link\.exe)`? not found|link\.exe.*not found)/i, "Your computer is missing a C build tool", "Ubuntu or WSL: sudo apt install build-essential. Windows: install Visual Studio Build Tools with C++. Mac: xcode-select --install"],
-  [/stellar(:| ).*(command not found|not recognized|not found)|command not found: stellar/i, "The Stellar CLI is not installed, or the terminal cannot find it", "Install it from developers.stellar.org/docs/tools/cli, then open a new terminal."],
-  [/(cargo|rustup|rustc)(:| ).*(command not found|not recognized|not found)|command not found: (cargo|rustup|rustc)/i, "Rust is not installed, or the terminal cannot find it", "Install it from rustup.rs, then open a new terminal."],
+  [missing("stellar"), "The Stellar CLI is not installed, or the terminal cannot find it", "Mac, Linux or WSL: curl -fsSL https://github.com/stellar/stellar-cli/raw/main/install.sh | sh. Windows: winget install --id Stellar.StellarCLI. Then open a new terminal. If Ubuntu suggests an apt package, ignore it: that is a different program."],
+  [missing("cargo|rustup|rustc"), "Rust is not installed, or the terminal cannot find it", "Mac, Linux or WSL: curl https://sh.rustup.rs -sSf | sh. Windows: use the installer from rustup.rs. Then open a new terminal."],
   [/could not find `?Cargo\.toml/i, "You are in the wrong folder", "Move into the contract folder: cd workshop/counter"],
   [/\.wasm.*(no such file|not found|cannot find)|(no such file|cannot find).*\.wasm/i, "The built contract file is not where the command looked", "Run stellar contract build first, then copy the .wasm path it prints."],
   [/Error\(Contract, ?#(\d+)\)/i, (m) => `The contract refused the call with its own error number ${m[1]}`, "Find that number in the contract's error list. In the workshop counter, 1 means the step must be between 1 and 10."],
