@@ -1,6 +1,6 @@
 # Vyber Explorer
 
-Open data on two kinds of Stellar payments that no public tracker covers yet:
+Open data on two kinds of Stellar payments, in one place:
 
 1. **Agent payments**: x402 and MPP payments made by AI agents and machines.
 2. **African corridors**: stablecoin flows through anchors into and out of local money in Nigeria, Kenya, Ghana and beyond.
@@ -16,8 +16,17 @@ It is a public good: open source (MIT), free to use, no API keys, and built so o
 ## Who it is for
 
 - **API sellers and facilitators** who want to see how agent payments on Stellar are growing, who is paying and what APIs charge.
-- **SDF and ecosystem analysts** who need agent-payment and corridor numbers that public trackers do not have.
+- **SDF and ecosystem analysts** who need agent-payment and corridor numbers side by side.
 - **Anchors and builders in Africa** who want to see corridor volume by country without building their own indexer.
+
+## Related work
+
+Other projects also track agent payments on Stellar:
+
+- [stellar-x402-tracker](https://github.com/charlie-morrison/stellar-x402-tracker) counts x402 payments and MPP channel sessions, and checks payees against the public x402 Bazaar.
+- [EmanuXBe/x402scan](https://github.com/EmanuXBe/x402scan) adds Stellar to the x402scan explorer.
+
+Vyber differs by adding African anchor corridors and by shipping its decoder as a reusable package.
 
 ## How to run
 
