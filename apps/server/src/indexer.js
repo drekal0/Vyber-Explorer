@@ -148,41 +148,81 @@ export async function runTxLoop({ config, rpc, store, index, log, signal }) {
   }
 }
 
-/** Corridors and channels: getEvents with narrow filters. The cursor only moves after a page is stored. */
+const EVENTS_LIMIT = 1000;
+const MAX_WINDOW = 5000;
+
+/** The RPC refused a getEvents request because searching that many ledgers costs too much. */
+const isTooMuchWork = (e) => e.rpcError?.code === -32001 || /processing limit/i.test(e.message ?? "");
+
+/**
+ * Corridors and channels: getEvents with narrow filters, read in bounded ledger windows.
+ *
+ * Public RPCs refuse searches that cover too many ledgers, so the window halves when a request
+ * is refused (or returns a full page, which could hide more events) and slowly grows again.
+ * Progress moves only after a window is stored. Windows may overlap by a ledger: rows are
+ * keyed by event id, so nothing is counted twice.
+ */
 export async function runEventsLoop({ config, rpc, store, index, log, signal }) {
   const { filters, dropped } = buildEventFilters(index, config.channelContracts);
   if (dropped.length) log.warn(`[corridors] ${dropped.length} anchor accounts did not fit in one RPC request and are not tracked yet`);
   log.info(`[corridors] watching ${index.anchorByAccount.size - dropped.length} anchor accounts and MPP channel events (${filters.length} filters)`);
   // When the registry changes, old progress was made with different filters: read history again.
-  // Rows are keyed by event id, so nothing is counted twice.
   const filterKey = JSON.stringify(filters);
-  let cursor = store.getState("eventsFilters") === filterKey ? store.getState("eventsCursor") : undefined;
-  let startLedger;
-  if (!cursor) {
-    const s = await startLedgerFor(rpc, Number.MAX_SAFE_INTEGER, config.startLedger);
-    startLedger = s.start;
-    log.info(`[corridors] first run: reading events from ledger ${startLedger}`);
-  }
+  let next = store.getState("eventsFilters") === filterKey ? Number(store.getState("eventsNext")) || undefined : undefined;
+  let latest = 0;
+  let window = 1000;
+  let caughtUp = false;
+  let totals = { flows: 0, channels: 0 };
+  let lastLog = Date.now();
+
   while (!signal?.aborted) {
     try {
-      const page = await rpc.getEvents(cursor ? { cursor, filters } : { startLedger, filters });
-      const c = processEvents(page.events ?? [], { store, index });
-      if (page.cursor) {
-        cursor = page.cursor;
-        store.setState("eventsCursor", cursor);
-        store.setState("eventsFilters", filterKey);
+      if (!next) {
+        const s = await startLedgerFor(rpc, Number.MAX_SAFE_INTEGER, config.startLedger);
+        next = s.start;
+        latest = s.latest;
+        log.info(`[corridors] reading history from ledger ${next} (${latest - next} ledgers to catch up)`);
       }
-      if (c.flows || c.channels) log.info(`[corridors] ${c.events} events -> ${c.flows} corridor flows, ${c.channels} channel events`);
-      if ((page.events?.length ?? 0) < 1000) await sleep(config.pollMs, signal);
-    } catch (e) {
-      const resume = resumeAfterRangeError(e.message, { cursor, startLedger });
-      if (resume) {
-        log.warn(`[corridors] ledger ${resume.from} is no longer kept by the RPC: continuing from ${resume.start}, ledgers in between are not indexed`);
-        cursor = undefined;
-        startLedger = resume.start;
+      if (next > latest) latest = (await rpc.getLatestLedger()).sequence;
+      if (next > latest) {
+        if (!caughtUp) log.info(`[corridors] caught up at ledger ${latest}: ${totals.flows} corridor flows, ${totals.channels} channel events found`);
+        caughtUp = true;
+        await sleep(config.pollMs, signal);
         continue;
       }
-      log.error(`[corridors] ${e.message} (will retry this page)`);
+      const end = Math.min(next + window, latest + 1); // endLedger is exclusive
+      const page = await rpc.getEvents({ startLedger: next, endLedger: end, filters, limit: EVENTS_LIMIT });
+      const events = page.events ?? [];
+      const size = end - next;
+      if (events.length >= EVENTS_LIMIT && size > 1) {
+        window = Math.max(1, Math.floor(size / 2));
+        continue;
+      }
+      if (events.length >= EVENTS_LIMIT) log.warn(`[corridors] ledger ${next} has more than ${EVENTS_LIMIT} matching events, some are not indexed`);
+      const c = processEvents(events, { store, index });
+      next = end;
+      store.setState("eventsNext", next);
+      store.setState("eventsFilters", filterKey);
+      totals.flows += c.flows;
+      totals.channels += c.channels;
+      if (c.flows || c.channels || Date.now() - lastLog > 30000) {
+        log.info(`[corridors] read to ledger ${next - 1}, ${latest - next + 1} ledgers behind: ${c.flows} new corridor flows, ${c.channels} new channel events`);
+        lastLog = Date.now();
+      }
+      window = Math.min(MAX_WINDOW, Math.ceil(window * 1.25));
+    } catch (e) {
+      if (isTooMuchWork(e) && window > 1) {
+        window = Math.max(1, Math.floor(window / 2));
+        log.info(`[corridors] request too large for this RPC, reading ${window} ledgers at a time`);
+        continue;
+      }
+      const resume = resumeAfterRangeError(e.message, { startLedger: next });
+      if (resume) {
+        log.warn(`[corridors] ledger ${resume.from} is no longer kept by the RPC: continuing from ${resume.start}, ledgers in between are not indexed`);
+        next = resume.start;
+        continue;
+      }
+      log.error(`[corridors] ${e.message} (will retry)`);
       await sleep(config.pollMs * 2, signal);
     }
   }

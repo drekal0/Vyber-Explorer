@@ -98,7 +98,7 @@ Anchor accounts and local-currency assets are read from each anchor's own `stell
 
 ### Pipeline
 
-Two loops share one rate-limited RPC client. Each loop saves its cursor only after a page is stored, so a failed request is retried rather than skipped.
+Two loops share one rate-limited RPC client. Each loop saves its progress only after a page is stored, so a failed request is retried rather than skipped. The corridor loop reads a bounded range of ledgers per request and halves it when the RPC says a search is too large.
 
 ```
 Agent payments   RPC getTransactions (every tx, 200 per call)
@@ -129,7 +129,7 @@ The registry only accepts entries with a public source. See [CONTRIBUTING.md](CO
 
 Being upfront, as the hackathon asks:
 
-**Working and tested (34 tests):**
+**Working and tested (35 tests):**
 - The decoder, tested on real signed Stellar transactions built with `@stellar/stellar-sdk` 17.4.0: sponsored transfers, fee bumps, V2 auth, self-paid transfers (correctly ignored), muxed transfer values, channel events, corridor flows, and `stellar.toml` parsing.
 - Both live indexer loops, tested end to end against a mock Stellar RPC: start ledgers, cursor paging, retrying a failed page instead of skipping it, classification and storage.
 - The rate-limited RPC client: 429 retries with `Retry-After`, no retries on JSON-RPC errors, and the calls-per-second limit.

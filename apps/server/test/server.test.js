@@ -247,7 +247,7 @@ test("live indexer: both loops page through RPC, classify, and only move cursors
   assert.equal(row.amount_decimal, "0.1");
   assert.equal(s.get("SELECT kind FROM channel_events").kind, "open");
   assert.ok(["t1", "t2"].includes(s.getState("txCursor")));
-  assert.ok(["e1", "e2"].includes(s.getState("eventsCursor")));
+  assert.ok(Number(s.getState("eventsNext")) > 65900120, "event progress is saved");
   s.close();
 });
 
@@ -256,11 +256,10 @@ test("events loop recovers when its start or saved cursor falls out of the RPC's
   const quiet = { info() {}, warn() {}, error() {} };
   const idx = indexRegistry(bare(), "pubnet");
   const config = { network: "pubnet", pollMs: 5, channelContracts: [] };
-  const oldCursor = `${(BigInt(65000000) << 32n).toString().padStart(19, "0")}-0000000000`;
-  for (const saved of [undefined, oldCursor]) {
+  for (const saved of [undefined, 65000000]) {
     const s = openDb(":memory:");
     if (saved) {
-      s.setState("eventsCursor", saved);
+      s.setState("eventsNext", saved);
       s.setState("eventsFilters", JSON.stringify(buildEventFilters(idx).filters));
     }
     const ac = new AbortController();
@@ -270,8 +269,7 @@ test("events loop recovers when its start or saved cursor falls out of the RPC's
     const rpc = {
       getLatestLedger: async () => ({ sequence: 66156847 }),
       getHealth: async () => ({ oldestLedger: 66030000 }),
-      getEvents: async ({ startLedger, cursor }) => {
-        const at = cursor ? Number(BigInt(cursor.split("-")[0]) >> 32n) : startLedger;
+      getEvents: async ({ startLedger: at }) => {
         starts.push(at);
         if (at < oldest) throw new Error(`RPC getEvents: startLedger must be within the ledger range: ${oldest} - 66156848`);
         ac.abort();
@@ -311,7 +309,7 @@ test("the shipped registry: every anchor account is watched, and adding anchors 
   for (const a of registry.anchors) assert.ok(a.source.startsWith("https://"), "every anchor has a public source");
 
   const s = openDb(":memory:");
-  s.setState("eventsCursor", "123-0");
+  s.setState("eventsNext", 990000);
   s.setState("eventsFilters", JSON.stringify(buildEventFilters(indexRegistry(bare(), "pubnet")).filters));
   const ac = new AbortController();
   let first;
@@ -321,7 +319,36 @@ test("the shipped registry: every anchor account is watched, and adding anchors 
     getEvents: async (p) => { first ??= p; ac.abort(); return { events: [], cursor: "9", latestLedger: 1000000 }; },
   };
   await runEventsLoop({ config: { pollMs: 5, channelContracts: [] }, rpc, store: s, index: idx, log: { info() {}, warn() {}, error() {} }, signal: ac.signal });
-  assert.equal(first.cursor, undefined);
   assert.equal(first.startLedger, 900120);
+  s.close();
+});
+
+test("events loop shrinks its window when the RPC refuses a large search, and skips no ledger", async () => {
+  const { runEventsLoop } = await import("../src/indexer.js");
+  const s = openDb(":memory:");
+  const ac = new AbortController();
+  const read = [];
+  let refused = 0;
+  const latest = 1000000;
+  const rpc = {
+    getLatestLedger: async () => { if (read.length) ac.abort(); return { sequence: latest }; },
+    getHealth: async () => ({ oldestLedger: 995000 }),
+    getEvents: async ({ startLedger, endLedger }) => {
+      if (endLedger - startLedger > 200) {
+        refused++;
+        throw new Error("RPC getEvents: [-32001] request exceeded processing limit threshold");
+      }
+      read.push([startLedger, endLedger]);
+      return { events: [], latestLedger: latest };
+    },
+  };
+  const guard = setTimeout(() => ac.abort(), 5000);
+  await runEventsLoop({ config: { pollMs: 5, channelContracts: [] }, rpc, store: s, index: indexRegistry(registry, "pubnet"), log: { info() {}, warn() {}, error() {} }, signal: ac.signal });
+  clearTimeout(guard);
+  assert.ok(refused > 0);
+  assert.equal(read[0][0], 995120);
+  for (let i = 1; i < read.length; i++) assert.equal(read[i][0], read[i - 1][1], "each window starts where the last one ended");
+  assert.equal(read.at(-1)[1], latest + 1, "reads up to and including the latest ledger");
+  assert.equal(Number(s.getState("eventsNext")), latest + 1);
   s.close();
 });

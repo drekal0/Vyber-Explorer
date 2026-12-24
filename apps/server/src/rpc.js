@@ -74,10 +74,14 @@ export class Rpc {
     return this.call("getHealth");
   }
 
-  getEvents({ startLedger, cursor, filters, limit = 1000 }) {
+  getEvents({ startLedger, endLedger, cursor, filters, limit = 1000 }) {
     const params = { filters, pagination: { limit } };
-    if (cursor) params.pagination.cursor = cursor;
-    else params.startLedger = startLedger;
+    if (cursor) {
+      params.pagination.cursor = cursor;
+    } else {
+      params.startLedger = startLedger;
+      if (endLedger) params.endLedger = endLedger;
+    }
     return this.call("getEvents", params);
   }
 

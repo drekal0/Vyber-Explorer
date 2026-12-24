@@ -26,7 +26,7 @@ Optional: `RPC_URL=<your Stellar RPC> RPC_RPS=10 npm start`. No secrets or keys 
 npm test
 ```
 
-Expected: 18 decoder tests and 16 server tests pass.
+Expected: 18 decoder tests and 17 server tests pass.
 
 ## Layout
 
