@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Host board · Vyber Live</title><link rel="stylesheet" href="/live.css"></head>
+<body data-page="host"><main><a class="brand" href="/">Vyber Live</a><div class="banner" id="demo" hidden>Demo workshop. The attendees are invented and no transactions were sent to Stellar.</div>
+<p class="error" id="fatal" role="alert" hidden></p><div id="board" hidden>
+<div class="head"><div><h1 class="title"></h1><p class="muted" id="where"></p></div><div><div class="small muted">Workshop code</div><div class="code" id="codeText"></div></div></div>
+<p class="count" id="count" aria-live="polite"></p>
+<div class="scroll"><table><thead><tr><th>Name</th><th>Status</th><th>Funded</th><th>Deployed</th><th>Called</th><th>What is wrong</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="empty" class="muted" style="margin-top:14px" hidden>No one has joined yet. Share the code above.</p>
+<div class="actions"><button class="plain" id="report">Download report</button><button class="plain" id="end">End workshop</button></div>
+<p class="small muted" id="fresh" style="margin-top:16px"></p><p class="small muted">Bookmark this page. Its link is the only way back to this board, so do not share it.</p></div>
+</main><script type="module" src="/live.js"></script></body></html>

@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vyber Live</title><link rel="stylesheet" href="/live.css"></head>
+<body data-page="home"><main class="narrow"><a class="brand" href="/">Vyber Live</a>
+<h1>See who is stuck in your Stellar workshop</h1>
+<p class="muted">Attendees join with a code. You see each person get funded, deploy a contract and call it on testnet, and why someone is stuck.</p>
+<form id="create"><h2>Run a workshop</h2><label for="title">Workshop name</label><input id="title" maxlength="80" required autocomplete="off">
+<div class="actions"><button>Create workshop</button></div><p class="error" role="alert" hidden></p></form>
+<form id="enter" style="margin-top:44px"><h2>Join a workshop</h2><label for="code">Workshop code</label><input id="code" maxlength="6" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+<div class="actions"><button class="plain">Join workshop</button></div><p class="error" role="alert" hidden></p></form>
+</main><script type="module" src="/live.js"></script></body></html>

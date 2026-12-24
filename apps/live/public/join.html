@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Join · Vyber Live</title><link rel="stylesheet" href="/live.css"></head>
+<body data-page="join"><main class="narrow"><a class="brand" href="/">Vyber Live</a><div class="banner" id="demo" hidden>Demo workshop. The attendees are invented and nothing here is tracked on Stellar.</div>
+<p class="error" id="fatal" role="alert" hidden></p>
+<section id="signup" hidden><h1 class="title"></h1>
+<p>First, create a testnet account in your terminal, then show its address:</p>
+<div class="cmd"><code>stellar keys generate alice --network testnet --fund</code></div><div class="cmd"><code>stellar keys address alice</code></div>
+<form id="joinForm"><label for="name">Your name</label><input id="name" maxlength="40" required autocomplete="off">
+<label for="address">Your address (starts with G)</label><input id="address" required autocomplete="off" spellcheck="false">
+<p class="small muted" style="margin-top:8px">The instructor sees your name and progress. Never paste a secret key, which starts with S.</p>
+<div class="actions"><button>Join workshop</button></div><p class="error" role="alert" hidden></p></form></section>
+<section id="progress" hidden><h1 class="title"></h1><p id="next" class="muted" aria-live="polite"></p><div id="problem" class="explain" hidden></div>
+<ol class="steps">
+<li data-step="funded"><span class="mark">1</span><div><h2>Fund your account</h2><div class="todo"><div class="cmd"><code>stellar keys fund alice --network testnet</code></div></div></div></li>
+<li data-step="deployed"><span class="mark">2</span><div><h2>Deploy your contract</h2><div class="todo"><p>Run these inside the <strong>workshop/counter</strong> folder.</p><div class="cmd"><code>stellar contract build</code></div><div class="cmd"><code>stellar contract deploy --wasm target/wasm32v1-none/release/counter.wasm --source-account alice --network testnet --alias counter</code></div></div></div></li>
+<li data-step="called"><span class="mark">3</span><div><h2>Call your contract</h2><div class="todo"><div class="cmd"><code>stellar contract invoke --id counter --source-account alice --network testnet -- increment --by 3</code></div><p class="small muted">Calls that only read, like get, send no transaction, so they do not count here.</p></div></div></li></ol>
+<form id="helpForm"><h2>Stuck?</h2><p>Paste the error from your terminal. You get an explanation, and the instructor sees that you need help.</p>
+<label for="message">Error message</label><textarea id="message" spellcheck="false"></textarea><div class="actions"><button>Get help</button></div><p class="error" role="alert" hidden></p></form></section>
+</main><script type="module" src="/live.js"></script></body></html>

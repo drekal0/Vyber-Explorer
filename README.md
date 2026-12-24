@@ -1,6 +1,50 @@
-# Vyber Explorer
+# Vyber
 
-Open data on two kinds of Stellar payments, in one place:
+**Vyber Live shows a workshop instructor who is stuck, and why, while the class is still running.**
+
+Attendees join with a code and their Stellar testnet address. The board then follows each person on-chain: account funded, contract deployed, contract called. When someone gets stuck, both they and the instructor see a plain-language explanation with one next step.
+
+It is built for people who run Stellar developer workshops: community leads, university clubs and bootcamps.
+
+## Try Vyber Live
+
+Requires **Node.js 22.13 or later**. The repo includes an `.nvmrc`.
+
+```bash
+npm install
+npm run live:demo
+```
+
+Open the host board link it prints. Demo mode uses an invented class and says so on every page.
+
+### Run a real workshop on testnet
+
+```bash
+npm run live
+```
+
+Open http://127.0.0.1:8788, create a workshop and share the code. So that people on the same wifi can join, start it with `HOST=0.0.0.0 npm run live` and give them your computer's network address. For a public class, put it behind HTTPS.
+
+Attendees need Rust, the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) and this repo. The starter contract is in [`workshop/counter`](workshop/counter), and the attendee page shows each command.
+
+### How it works
+
+- **One request stream for the whole class.** The tracker reads testnet with RPC `getTransactions`, so its cost does not grow with class size. It makes no RPC calls when no workshop is open.
+- **Progress comes from the chain, not from clicks.** "Deployed" means a successful contract creation by that attendee during the session. "Called" means a successful transaction to a contract they deployed themselves.
+- **Two sources for problems.** Failed transactions are read from their result codes. Many beginner errors never reach the chain, because the build or the CLI stops first, so attendees can also paste an error. Unknown errors are passed to the instructor, not guessed at.
+- **Privacy.** Only the host link can open the board. Secret keys are refused on joining and removed from pasted errors. Names and errors stay in the SQLite file on the host's computer.
+
+### Status of Vyber Live
+
+- **Tested:** 8 automated tests built on real signed transactions, including the join flow, access control, late joiners and recovery after a failure. The starter contract's own Rust test passes.
+- **Not done yet:** a full run on live testnet, and use in a real class.
+- **Limits:** up to 300 people per workshop. Calls that only read a contract send no transaction, so they cannot count as progress. An attendee's address is not proven to be theirs, so do not use the report as a certificate.
+
+---
+
+## Vyber Explorer
+
+The earlier part of this project, which Vyber Live reuses for its RPC client. Open data on two kinds of Stellar payments, in one place:
 
 1. **Agent payments**: x402 and MPP payments made by AI agents and machines.
 2. **African corridors**: stablecoin flows through anchors into and out of local money in Nigeria, Kenya, Ghana and beyond.
@@ -28,7 +72,7 @@ Other projects also track agent payments on Stellar:
 
 Vyber differs by adding African anchor corridors and by shipping its decoder as a reusable package.
 
-## How to run
+## How to run the explorer
 
 Requires **Node.js 22.13 or later** (uses the built-in `node:sqlite`, and Stellar SDK 17 needs Node 22). With nvm, run `nvm install 22 && nvm use 22` first. The repo includes an `.nvmrc`.
 

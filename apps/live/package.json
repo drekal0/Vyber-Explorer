@@ -1,0 +1,9 @@
+{
+  "name": "vyber-live",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "scripts": { "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js" },
+  "dependencies": { "@stellar/stellar-sdk": "17.4.0" }
+}

@@ -10,14 +10,17 @@
   },
   "workspaces": [
     "packages/decoder",
-    "apps/server"
+    "apps/server",
+    "apps/live"
   ],
   "scripts": {
     "build": "npm run build -w vyber-decoder",
-    "test": "node scripts/check-node.js && npm run build && npm test -w vyber-decoder && npm test -w vyber-server",
+    "test": "node scripts/check-node.js && npm run build && npm test -w vyber-decoder && npm test -w vyber-server && npm test -w vyber-live",
     "demo": "node scripts/check-node.js && npm run build --silent && node --disable-warning=ExperimentalWarning apps/server/src/demo.js",
     "check-anchors": "node scripts/check-anchors.js",
-    "start": "node scripts/check-node.js && npm run build --silent && node --disable-warning=ExperimentalWarning apps/server/src/main.js"
+    "start": "node scripts/check-node.js && npm run build --silent && node --disable-warning=ExperimentalWarning apps/server/src/main.js",
+    "live": "node scripts/check-node.js && npm run build --silent && node --disable-warning=ExperimentalWarning apps/live/src/main.js",
+    "live:demo": "node scripts/check-node.js && npm run build --silent && node --disable-warning=ExperimentalWarning apps/live/src/demo.js"
   },
   "overrides": {
     "axios": "^1.23.0"

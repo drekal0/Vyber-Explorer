@@ -2,7 +2,17 @@
 
 Instructions for AI agents and judges running this project.
 
-## Run the demo (no network needed)
+## Vyber Live (the main product)
+
+```bash
+npm install
+npm run live:demo   # invented class, no network needed
+npm run live        # real testnet, http://127.0.0.1:8788
+```
+
+Code is in `apps/live`. The starter contract is in `workshop/counter` (`cargo test` inside it).
+
+## Run the explorer demo (no network needed)
 
 ```bash
 npm install
@@ -26,7 +36,7 @@ Optional: `RPC_URL=<your Stellar RPC> RPC_RPS=10 npm start`. No secrets or keys 
 npm test
 ```
 
-Expected: 18 decoder tests and 17 server tests pass.
+Expected: 18 decoder tests, 17 explorer tests and 8 Vyber Live tests pass.
 
 ## Layout
 
