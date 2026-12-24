@@ -125,7 +125,7 @@ Being upfront, as the hackathon asks:
 - The API, datasets and dashboard, tested against demo data.
 
 **Not yet done:**
-- **Not yet run against live mainnet RPC.** The build environment could not reach Stellar RPC hosts. The RPC calls follow the documented `getEvents` and `getTransaction` APIs, but the first live run may need adjustments.
+- **Only partly run against live mainnet.** A first live run on Dec 24 confirmed the RPC connection and `getEvents` paging. It also showed that per-transaction lookups were too heavy for the public RPC (HTTP 429), which led to the `getTransactions` design above. The new design is tested against a mock RPC and is awaiting its first full live run.
 - **The facilitator and anchor lists are empty.** Real accounts need verifying from public sources before they go in. Until then, live agent payments show as unattributed and corridor charts stay empty.
 - **History is limited.** Corridors and channels go back as far as the RPC keeps events (often about 7 days). The agent scan reads every transaction, so it starts one hour back by default; set `AGENT_BACKFILL_LEDGERS` higher on a dedicated RPC. Longer history needs a data lake source such as Galexie.
 - Demo mode data is generated, not real activity, and is labelled that way everywhere.
