@@ -6,6 +6,7 @@
 <p>On Mac, Linux or WSL, run these, then open a new terminal:</p>
 <div class="cmd"><code>curl https://sh.rustup.rs -sSf | sh</code></div><div class="cmd"><code>. "$HOME/.cargo/env"</code></div><div class="cmd"><code>rustup target add wasm32v1-none</code></div><div class="cmd"><code>curl -fsSL https://github.com/stellar/stellar-cli/raw/main/install.sh | sh</code></div>
 <p>On Ubuntu or WSL you also need a C build tool:</p><div class="cmd"><code>sudo apt update &amp;&amp; sudo apt install -y build-essential</code></div>
+<p>If the installer says <strong>not in your PATH</strong>, run these too:</p><div class="cmd"><code>echo 'export PATH="$PATH:$HOME/.local/bin"' &gt;&gt; ~/.bashrc</code></div><div class="cmd"><code>source ~/.bashrc</code></div><p class="small muted">On a Mac, use ~/.zshrc instead of ~/.bashrc.</p>
 <p>Check that it worked. This should print a version number:</p><div class="cmd"><code>stellar --version</code></div></details>
 <p>Create a testnet account in your terminal, then show its address:</p>
 <div class="cmd"><code>stellar keys generate alice --network testnet --fund</code></div><div class="cmd"><code>stellar keys address alice</code></div>
